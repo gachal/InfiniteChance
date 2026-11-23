@@ -4,6 +4,9 @@
 // 纯逻辑行为面在 composerPanel.test.ts / useComposerPlacement.test.ts。
 // 改结构必须连本钉同改;89 号票 hints 钉(GenerationComposer.hints.test.ts)
 // 的提示行文案与出口不受本票影响,两钉并存。
+// 95 号票:90 号票的无边框协议收窄为「面板内控件无边框」——壳体补回 1px
+// 外缘、主操作换白底,两颗钉同住本文件;分区级的换色回验钉在
+// CanvasChrome.neutral.test.ts。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -84,8 +87,8 @@ describe('三段结构重排(90 号票:动作行 → 输入区 → meta 行)', (
     expect(composerSource.includes('class="estimate"')).toBe(false)
   })
 
-  it('无边框语义:壳体与内部控件的 line-control 描边清零,填充代描边', () => {
-    expect(composerSource.includes('border: 1px solid var(--line-control)')).toBe(false)
+  it('95 号票壳体外缘:对话框壳补回 1px line-control 描边,填充照旧', () => {
+    expect(cssRule(composerSource, '\n.composer {').includes('border: 1px solid var(--line-control);')).toBe(true)
     expect(composerSource.includes('background: rgba(var(--surface-panel-rgb), 0.98)')).toBe(true)
     // 投影弱化为单层极淡(token 词汇表内最轻的一档),玻璃受光面退场。
     expect(composerSource.includes('box-shadow: var(--shadow-control);')).toBe(true)
@@ -94,6 +97,17 @@ describe('三段结构重排(90 号票:动作行 → 输入区 → meta 行)', (
     // 发送键 89 号票 hover/active 微动效保留。
     expect(composerSource.includes('.send:hover:not(:disabled)')).toBe(true)
     expect(composerSource.includes('.send:active:not(:disabled)')).toBe(true)
+  })
+
+  it('主操作白底(95 号票):发送键 36px 圆形不改形,底与字走 primary 一族', () => {
+    const send = cssRule(composerSource, '\n.send {')
+    expect(send.includes('background: var(--primary);')).toBe(true)
+    expect(send.includes('color: var(--primary-ink);')).toBe(true)
+    expect(send.includes('border-radius: var(--r-pill);')).toBe(true)
+    expect(send.includes('width: 36px;')).toBe(true)
+    expect(send.includes('height: 36px;')).toBe(true)
+    // hover 升档走 token,不在各处散落字面量。
+    expect(cssRule(composerSource, '.send:hover:not(:disabled) {').includes('background: var(--primary-hover);')).toBe(true)
   })
 
   it('中间件安置:vref-hint / 绑定行预览 / sheet-types 在输入区与 meta 行之间,顺序不变', () => {
@@ -181,7 +195,14 @@ describe('参数面板(90 号票 Q5a/Q10a:摘要按钮 + 弹出面板两形态)'
   })
 })
 
-describe('控件底色收编容器(transparent 静默融合,hover 才显常色 wash-soft)', () => {
+describe('面板内控件无边框(95 号票:壳体有外缘,内部控件照旧 transparent 静默融合、hover 才显 wash-soft)', () => {
+  it('参数面板壳同款外缘;line-control 描边全文件恰好两处壳体,内部控件与分割线不在', () => {
+    expect(cssRule(composerSource, '\n.param-panel {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    // 90 号票的 Don't 收窄为「面板内控件无边框」:同一串只许落在两处壳体上。
+    expect(composerSource.split('border: 1px solid var(--line-control);').length - 1).toBe(2)
+    expect(composerSource.includes('border-top')).toBe(false)
+  })
+
   it('textarea 不再垫 wash-subtle,直接收编容器底色', () => {
     expect(composerSource.includes('--wash-subtle')).toBe(false)
     expect(cssRule(composerSource, '\ntextarea {').includes('background: transparent')).toBe(true)

@@ -593,13 +593,13 @@ audio {
     color var(--dur-fast) var(--ease);
 }
 
-/* 选中 mode 归工作灯蓝:选中 = 可交互态。 */
+/* 选中 mode 归白系(95 号票:选中 = 白,工作灯蓝只留给运行态)。 */
 .mode-row button.on {
-  background: rgba(var(--accent-rgb), 0.12);
-  color: var(--accent);
+  background: var(--wash-active);
+  color: var(--text-primary);
 }
 
-/* 无边框协议:填充代描边,焦点走全局 focus-visible accent 轮廓。 */
+/* 无边框协议:填充代描边,焦点走全局 focus-visible 白色轮廓(95 号票)。 */
 .field {
   width: 100%;
   box-sizing: border-box;
@@ -669,11 +669,12 @@ select.field option {
   font-size: var(--fs-micro);
 }
 
+/* 中性动作钮:字落次级字色(95 号票:原预估灰蓝 token 退役)。 */
 .action {
   border: none;
   border-radius: var(--r-md);
   background: var(--wash-fill);
-  color: var(--estimate-ink);
+  color: var(--text-secondary);
   padding: 6px 12px;
   cursor: pointer;
   font-size: var(--fs-label);
@@ -684,16 +685,16 @@ select.field option {
   cursor: default;
 }
 
-/* 主动作升工作灯蓝实心(与 AudioNode 生成键同款语义)。 */
+/* 主动作是主操作面:白底墨字(与 AudioNode 生成键同款语义,95 号票)。 */
 .action.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
   transition: background-color var(--dur-fast) var(--ease);
 }
 
 .action.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .action.danger {
@@ -724,7 +725,7 @@ select.field option {
   gap: 6px;
 }
 
-/* 无边框协议:填充代描边,焦点走全局 focus-visible accent 轮廓。 */
+/* 无边框协议:填充代描边,焦点走全局 focus-visible 白色轮廓(95 号票)。 */
 .speech-form textarea,
 .speech-form input {
   width: 100%;

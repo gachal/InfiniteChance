@@ -249,8 +249,8 @@ function onPick(item: ContextMenuItem): void {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  background: rgba(var(--estimate-ink-rgb), 0.14);
-  color: var(--estimate-ink);
+  background: var(--wash-fill);
+  color: var(--text-secondary);
   transition:
     filter var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
@@ -302,8 +302,9 @@ function onPick(item: ContextMenuItem): void {
   opacity: 0.4;
 }
 
-/* tone 色对与原工具栏按钮一一对应(类型色留给节点,容器类动作用
-   中性 estimate-ink)。 */
+/* tone 色对与原工具栏按钮一一对应(类型色留给节点;中性档走次级字色 +
+   白 wash)。.tone-accent 是 13 tone 的成员(Agent 条目),照票保留工作灯
+   蓝 —— 它是工作灯蓝除运行态之外唯一登记的例外(95 号票)。 */
 .tone-accent {
   background: rgba(var(--accent-rgb), 0.2);
   color: var(--accent);
@@ -365,7 +366,7 @@ function onPick(item: ContextMenuItem): void {
 }
 
 .tone-neutral {
-  background: rgba(var(--estimate-ink-rgb), 0.14);
-  color: var(--estimate-ink);
+  background: var(--wash-fill);
+  color: var(--text-secondary);
 }
 </style>

@@ -167,10 +167,12 @@ function buildTargetMarker(): THREE.Mesh {
 
 function setupScene(): void {
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x1d2434)
+  // 舞台底、天光/地光、地板与网格是等亮中性灰(95 号票自蓝调去色相、亮度
+  // 不动);实体与机位的类型色见 OBJECT_COLORS,不在此列。
+  scene.background = new THREE.Color(0x242424)
 
   // 固定默认光(39 号票 Q3:光照不可调):半球环境光 + 带阴影的方向光。
-  scene.add(new THREE.HemisphereLight(0xcdd7ee, 0x1a2030, 0.9))
+  scene.add(new THREE.HemisphereLight(0xd7d7d7, 0x202020, 0.9))
   const sun = new THREE.DirectionalLight(0xffffff, 1.6)
   sun.position.set(6, 10, 4)
   sun.castShadow = true
@@ -185,13 +187,13 @@ function setupScene(): void {
   // (网格属辅助元素,渲染时随 helpersGroup 一起隐藏)。
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x313131, roughness: 1 }),
   )
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   scene.add(ground)
 
-  const grid = new THREE.GridHelper(40, 40, 0x4a566e, 0x333c50)
+  const grid = new THREE.GridHelper(40, 40, 0x565656, 0x3c3c3c)
   grid.position.y = 0.002
   helpersGroup.add(grid)
   scene.add(helpersGroup)
@@ -229,7 +231,8 @@ function setupScene(): void {
   transform.addEventListener('objectChange', liveUpdateDragged)
   helpersGroup.add(transform.getHelper())
 
-  selectionHelper = new THREE.BoxHelper(new THREE.Object3D(), 0x7aa2f7)
+  // 选中框 = 白,与画布「选中 = 白描边」同一词汇。
+  selectionHelper = new THREE.BoxHelper(new THREE.Object3D(), 0xffffff)
   selectionHelper.visible = false
   helpersGroup.add(selectionHelper)
 
@@ -649,7 +652,7 @@ onBeforeUnmount(() => {
 }
 
 .reset-view:hover {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
   color: var(--text-primary);
 }
 </style>

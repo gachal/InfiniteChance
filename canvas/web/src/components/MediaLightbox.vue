@@ -217,13 +217,15 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+/* 次要按钮形态(95 号票):8px 方块 + 控件描边,悬停描边升档。底色保持
+   面板色 —— 钮浮在遮罩上,「同底」在这里指这层浮面,不收成透明。 */
 .action {
   width: 36px;
   height: 36px;
   display: grid;
   place-items: center;
   border: 1px solid var(--line-control);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: rgba(var(--surface-panel-rgb), 0.85);
   color: var(--text-bright);
   font-size: var(--fs-title);
@@ -233,5 +235,6 @@ onBeforeUnmount(() => {
 
 .action:hover {
   background: rgba(var(--surface-raised-rgb), 0.9);
+  border-color: var(--line-action);
 }
 </style>

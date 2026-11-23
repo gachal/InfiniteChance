@@ -123,7 +123,8 @@ const collagePaused = ref(false)
   padding: clamp(24px, 4vw, 56px);
 }
 
-/* bg-halo(86 号票 deal):标后光晕,accent 色相三层径向,上下渐隐入页底。 */
+/* bg-halo(86 号票 deal):标后光晕,三层径向,上下渐隐入页底。95 号票去蓝:
+   三层都换白 wash(构图与 mask 不动,只换色相)。 */
 .auth-shell::before {
   content: '';
   position: absolute;
@@ -131,9 +132,9 @@ const collagePaused = ref(false)
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(34% 40% at 50% 34%, rgba(var(--accent-rgb), 0.1), transparent 70%),
-    radial-gradient(70% 76% at 50% 34%, rgba(var(--accent-rgb), 0.05), transparent 75%),
-    radial-gradient(30% 34% at 68% 52%, rgba(var(--indigo-soft-rgb), 0.08), transparent 72%);
+    radial-gradient(34% 40% at 50% 34%, var(--wash-fill), transparent 70%),
+    radial-gradient(70% 76% at 50% 34%, var(--wash-subtle), transparent 75%),
+    radial-gradient(30% 34% at 68% 52%, var(--wash-subtle), transparent 72%);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
 }
@@ -336,7 +337,8 @@ const collagePaused = ref(false)
   right: 14px;
   bottom: 34px;
   padding: 2px 6px;
-  border-radius: var(--r-sm);
+  /* 95 号票:chip 一律胶囊(文字小标,不带缩略图,不享 8px 例外)。 */
+  border-radius: var(--r-pill);
   background: rgba(var(--surface-panel-rgb), 0.9);
   font-family: var(--font-mono);
   font-size: 9px;
@@ -348,9 +350,10 @@ const collagePaused = ref(false)
   width: 26px;
   height: 26px;
   border-radius: var(--r-pill);
-  background-color: var(--accent);
-  /* 发送箭头:panel 底色小三角 */
-  background-image: linear-gradient(45deg, transparent 50%, var(--accent-ink) 50%);
+  /* 主操作白底(95 号票):拼贴展示的是画布自己的发送键语汇。 */
+  background-color: var(--primary);
+  /* 发送箭头:墨色小三角 */
+  background-image: linear-gradient(45deg, transparent 50%, var(--primary-ink) 50%);
   background-size: 8px 8px;
   background-position: right 5px center;
   background-repeat: no-repeat;
@@ -362,7 +365,7 @@ const collagePaused = ref(false)
   height: 34px;
   border-radius: var(--r-pill);
   /* 89 号票:与 CharacterNode 封面回落同款中性渐变。 */
-  background: linear-gradient(135deg, var(--wash-soft), rgba(var(--accent-rgb), 0.06));
+  background: linear-gradient(135deg, var(--wash-soft), var(--wash-subtle));
 }
 
 .char-meta {
@@ -440,7 +443,7 @@ const collagePaused = ref(false)
 }
 
 .loop-toggle:hover {
-  border-color: rgba(var(--accent-rgb), 0.6);
+  border-color: var(--line-action);
   color: var(--text-primary);
 }
 
