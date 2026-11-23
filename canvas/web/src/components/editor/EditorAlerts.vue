@@ -199,13 +199,13 @@ const emit = defineEmits<{
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
 .primary:hover {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 /* 危险操作 = 失败绯文字而非红底(DESIGN.md):描边玻璃 + 红字,

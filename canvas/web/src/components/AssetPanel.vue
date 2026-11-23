@@ -609,8 +609,8 @@ onMounted(refresh)
 }
 
 .insert {
-  background: rgba(var(--accent-rgb), 0.25);
-  color: var(--accent-soft);
+  background: var(--wash-fill);
+  color: var(--text-primary);
   font-weight: 600;
 }
 

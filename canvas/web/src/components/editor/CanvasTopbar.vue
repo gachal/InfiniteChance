@@ -231,10 +231,10 @@ defineExpose({ cancelRenaming })
   font-size: var(--fs-body);
 }
 
-/* 已保存态用中性蓝灰而不是绿(38 号票评审:绿色与图片节点/在途任务
+/* 已保存态用次级字色而不是绿(38 号票评审:绿色与图片节点/在途任务
    撞色,状态色不该占用类型色)。 */
 .save-state[data-state='saved'] {
-  color: var(--estimate-ink);
+  color: var(--text-secondary);
 }
 
 .save-state[data-state='error'],
@@ -242,7 +242,8 @@ defineExpose({ cancelRenaming })
   color: var(--danger);
 }
 
-/* 在途任务 = 活动态,用交互蓝,不再与图片节点的绿色共用。 */
+/* 在途任务 = 活动态,用工作灯蓝(95 号票起它只在干活时亮),不再与图片
+   节点的绿色共用。 */
 .task-state {
   color: var(--accent);
   font-size: var(--fs-body);
@@ -250,13 +251,13 @@ defineExpose({ cancelRenaming })
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
 .primary:hover {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .ghost {

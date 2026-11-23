@@ -964,13 +964,13 @@ select:focus {
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .composer {

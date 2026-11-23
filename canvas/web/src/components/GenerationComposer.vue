@@ -1373,8 +1373,8 @@ button.vref-icon:hover {
   height: 16px;
   padding: 0 4px;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--fs-micro);
   font-weight: 600;
   line-height: 16px;
@@ -1656,13 +1656,13 @@ textarea::placeholder {
   cursor: not-allowed;
 }
 
-/* ¥ 成本胶囊(38 号票人民币口径):预估灰蓝一族,安静可见不惊扰。 */
+/* ¥ 成本胶囊(38 号票人民币口径):次级字色一族,安静可见不惊扰。 */
 .cost-pill {
   flex-shrink: 0;
   padding: 4px 10px;
   border-radius: var(--r-pill);
-  background: rgba(var(--estimate-ink-rgb), 0.14);
-  color: var(--estimate-ink);
+  background: var(--wash-fill);
+  color: var(--text-secondary);
   font-size: var(--fs-label);
   font-weight: 600;
   white-space: nowrap;
@@ -1739,7 +1739,7 @@ textarea::placeholder {
   animation: composer-in var(--dur-fast) var(--ease);
 }
 
-/* 分段 chips 族:选中实心(工作灯蓝);hover 提亮与比例 tile 共条。 */
+/* 分段 chips 族:选中实心(主操作白,95 号票);hover 提亮与比例 tile 共条。 */
 .segment {
   display: flex;
   flex-wrap: wrap;
@@ -1761,9 +1761,9 @@ textarea::placeholder {
 .segment button.on,
 .segment button.on:hover:not(:disabled),
 .ratio-tile.on,
-.ratio-tile.on:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--accent-ink);
+  .ratio-tile.on:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
 }
 

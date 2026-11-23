@@ -965,7 +965,7 @@ onMounted(refresh)
 
 .kind-tag {
   font-size: var(--fs-micro);
-  color: var(--accent-soft);
+  color: var(--text-secondary);
 }
 
 .meta .prompt {
@@ -986,8 +986,8 @@ onMounted(refresh)
   display: grid;
   place-items: center;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--fs-body);
   font-weight: 700;
 }

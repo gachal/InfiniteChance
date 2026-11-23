@@ -1923,8 +1923,8 @@ onUnmounted(() => {
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   border: none;
   border-radius: var(--r-md);
@@ -1935,7 +1935,7 @@ onUnmounted(() => {
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .primary:disabled {
@@ -1969,14 +1969,14 @@ onUnmounted(() => {
 }
 
 .mini.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .mini.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--primary-hover);
+  color: var(--primary-ink);
 }
 
 /* 81 号票:「直接环视」mini 钮,青色系与全景节点/查看层同族。 */
@@ -2139,8 +2139,8 @@ onUnmounted(() => {
 }
 
 .label-badge.view {
-  border-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-soft);
+  border-color: var(--line-action);
+  color: var(--text-primary);
 }
 
 .unavailable {
