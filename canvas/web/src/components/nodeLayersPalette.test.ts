@@ -87,3 +87,34 @@ describe('次要按钮 = 同底 + 控件描边的 8px 方块,悬停升档(95 号
     expect(cssRule(style, '.help-close:hover').includes('border-color: var(--line-action)')).toBe(true)
   })
 })
+
+describe('工作灯蓝只留给运行态(95 号票)', () => {
+  const style = styleOf('./nodes/AnalysisNode.vue')
+
+  it('分析节点运行态描边与「分析中」胶囊字仍是工作灯蓝 —— 换色时不要顺手清掉', () => {
+    const working = cssRule(style, ".node[data-state='working']")
+    expect(working.includes('border-color: rgba(var(--accent-rgb), 0.85)')).toBe(true)
+    expect(cssRule(style, '.placeholder .pill').includes('color: var(--accent)')).toBe(true)
+  })
+})
+
+describe('chip 圆角:文字 chip 胶囊,带缩略图的保留 8px(95 号票裁决 #15)', () => {
+  it.each([
+    ['./nodes/AgentNode.vue', '.chip'],
+    ['./nodes/AgentNode.vue', '.chip-target'],
+    ['./nodes/AudioNode.vue', '.chip'],
+    ['./nodes/VoiceNode.vue', '.chip'],
+  ])('%s 的 %s 是文字 chip:胶囊', (path, selector) => {
+    expect(cssRule(styleOf(path), selector).includes('border-radius: var(--r-pill)')).toBe(true)
+  })
+
+  // 8px 的例外以「里面装着缩略图」为前提:拍成胶囊会把方图衬得很怪。
+  it.each([
+    ['./nodes/AgentNode.vue', '.media-chip', '.media-chip img'],
+    ['./nodes/PanoramaNode.vue', '.chip', '.chip img'],
+  ])('%s 的 %s 内含缩略图(%s 在场):保留 8px', (path, selector, thumb) => {
+    const style = styleOf(path)
+    expect(ruleCount(style, thumb)).toBe(1)
+    expect(cssRule(style, selector).includes('border-radius: var(--r-md)')).toBe(true)
+  })
+})
