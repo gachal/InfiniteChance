@@ -267,3 +267,85 @@ describe('进列表时取消画布区里的瞬态(97 号票,裁决 #2)', () => {
     expect(enter).not.toContain('helpOpen')
   })
 })
+
+/** onGlobalKeydown 里从 from 标记到 to 标记之间的源码段(含两端)。 */
+function keydownSlice(from: string, to: string): string {
+  const start = fnSource('onGlobalKeydown').indexOf(from)
+  expect(start, `onGlobalKeydown 缺 ${from}`).toBeGreaterThan(-1)
+  const end = fnSource('onGlobalKeydown').indexOf(to, start + from.length)
+  expect(end, `onGlobalKeydown 在 ${from} 之后缺 ${to}`).toBeGreaterThan(-1)
+  return fnSource('onGlobalKeydown').slice(start, end + to.length)
+}
+
+describe('列表视图下的键盘守卫(97 号票,裁决 #3)', () => {
+  it('<VueFlow> 的删除键:列表视图下传 null(vue-flow 在 document 上监听 Backspace,会删掉被盖住的选中节点)', () => {
+    expect(openTag('VueFlow')).toContain(`:delete-key-code="listView ? null : 'Backspace'"`)
+  })
+
+  it.each([
+    ['⌘Z 撤销', "if (mod && (e.key === 'z' || e.key === 'Z')) {", "if (mod && (e.key === 'y' || e.key === 'Y')) {", 'undoGraph()'],
+    ['⌘Y 重做', "if (mod && (e.key === 'y' || e.key === 'Y')) {", "if (mod && (e.key === 'g' || e.key === 'G')) {", 'redoGraph()'],
+    ['⌘G 成组', "if (mod && (e.key === 'g' || e.key === 'G')) {", 'if (isHelpToggleKey(e)) {', 'groupSelectedNodes()'],
+    ['F 回全景', "if (e.key === 'f' || e.key === 'F') {", '}', 'fitToView()'],
+  ] as const)('%s:支内带 listView 守卫,守卫在动作之前', (_name, from, to, action) => {
+    const branch = keydownSlice(from, to)
+    const guard = branch.indexOf('listView.value')
+    expect(guard, `缺 listView 守卫:${branch}`).toBeGreaterThan(-1)
+    expect(branch.indexOf(action), `动作 ${action} 应在守卫之后`).toBeGreaterThan(guard)
+  })
+
+  it('⌘Z / ⌘Y / ⌘G 仍被应用吃掉:守卫在 preventDefault 之后,⌘G 不还给浏览器的「查找下一个」', () => {
+    for (const [from, to] of [
+      ["if (mod && (e.key === 'z' || e.key === 'Z')) {", "if (mod && (e.key === 'y' || e.key === 'Y')) {"],
+      ["if (mod && (e.key === 'y' || e.key === 'Y')) {", "if (mod && (e.key === 'g' || e.key === 'G')) {"],
+      ["if (mod && (e.key === 'g' || e.key === 'G')) {", 'if (isHelpToggleKey(e)) {'],
+    ] as const) {
+      const branch = keydownSlice(from, to)
+      expect(branch.indexOf('e.preventDefault()')).toBeLessThan(branch.indexOf('listView.value'))
+    }
+  })
+
+  it('「?」不带守卫:帮助浮层是纯信息,叠在列表上照常可开可收', () => {
+    const help = keydownSlice('if (isHelpToggleKey(e)) {', 'if (isTypingTarget(e) || mod || e.altKey) {')
+    expect(help).toContain('helpOpen.value = !helpOpen.value')
+    expect(help).not.toContain('listView')
+  })
+})
+
+describe('Esc 回画布(97 号票,裁决 #4:窗口栈加一支)', () => {
+  const escapeBranch = (() => {
+    const handler = fnSource('onGlobalKeydown')
+    const start = handler.indexOf("if (e.key === 'Escape') {")
+    expect(start).toBeGreaterThan(-1)
+    return handler.slice(start, handler.indexOf('const mod = e.metaKey || e.ctrlKey'))
+  })()
+
+  it('位置:右键菜单、帮助之后,面板各支之前', () => {
+    const list = escapeBranch.indexOf('if (listView.value) {')
+    expect(list).toBeGreaterThan(-1)
+    expect(list).toBeGreaterThan(escapeBranch.indexOf('if (contextMenu.value) {'))
+    expect(list).toBeGreaterThan(escapeBranch.indexOf('if (helpOpen.value) {'))
+    // 面板被藏起时开关态可能仍为真:第一下 Esc 不能去关一个看不见的面板。
+    for (const panel of ['assetPanelOpen', 'recordsPanelOpen', 'assistantPanelOpen', 'composerPanelOpen', 'composerPickerOpen', 'pickerNodeId', 'historyNodeId']) {
+      expect(list, `应在 ${panel} 支之前`).toBeLessThan(escapeBranch.indexOf(`if (${panel}.value) {`))
+    }
+  })
+
+  it('列表视图下的次序:先取消顶栏改名态,再回画布;一次按键只做一件事', () => {
+    const list = escapeBranch.indexOf('if (listView.value) {')
+    const rename = escapeBranch.indexOf('cancelRenaming()', list)
+    const back = escapeBranch.indexOf('setListView(false)', list)
+    expect(rename).toBeGreaterThan(-1)
+    expect(back).toBeGreaterThan(rename)
+    // 改名态下第一下 Esc 只取消改名(后面紧跟 return),列表还开着。
+    expect(escapeBranch.slice(rename, back)).toMatch(/cancelRenaming\(\)\) \{\n\s*return\n\s*\}/)
+  })
+
+  it('画布视图下的 Esc 次序不变:取消改名仍在它原来的位置(面板之后、画框 / 连接态之前)', () => {
+    const renames = [...escapeBranch.matchAll(/cancelRenaming\(\)/g)].map((m) => m.index)
+    expect(renames).toHaveLength(2)
+    const original = renames[1] ?? -1
+    expect(original).toBeGreaterThan(escapeBranch.indexOf('if (historyNodeId.value) {'))
+    expect(original).toBeLessThan(escapeBranch.indexOf('if (groupDrawActive.value) {'))
+  })
+})

@@ -196,7 +196,9 @@ describe('缩放接线(96 号票)', () => {
 
   it('F 键与胶囊条回全景共用 fitToView:参数只写一份', () => {
     expect(fnSource('fitToView')).toContain('fitView({ padding: 0.2, maxZoom: 1.2, duration: 250 })')
-    expect(fnSource('onGlobalKeydown')).toMatch(/e\.key === 'f' \|\| e\.key === 'F'\) \{\n    fitToView\(\)/)
+    // 97 号票起 F 支先过列表视图守卫(守卫形状钉在
+    // CanvasEditorView.listViewWiring.test.ts),这里只钉它调的是共用的 fitToView。
+    expect(fnSource('onGlobalKeydown')).toMatch(/e\.key === 'f' \|\| e\.key === 'F'\) \{[\s\S]*?fitToView\(\)/)
     expect([...script.matchAll(/fitView\(\{ padding: 0\.2, maxZoom: 1\.2, duration: 250 \}\)/g)]).toHaveLength(1)
   })
 

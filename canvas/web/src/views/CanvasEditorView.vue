@@ -3762,9 +3762,10 @@ function onCanvasMouseMove(e: MouseEvent): void {
 }
 
 /** 窗口级快捷键(38 号票评审扩展):Esc 逐层退出(灯箱开着时让位给它
- * 自己的 Esc,33 号票);F 适配视图;Cmd/Ctrl+Z 撤销、Shift+Z 或 Y 重做;
- * 「?」开帮助浮层(68 号票)。输入控件内(输入框/文本域/下拉/可编辑区)
- * 让位给浏览器原生行为 —— 文本编辑的撤销归输入框自己。 */
+ * 自己的 Esc,33 号票;列表视图下回画布,97 号票);F 适配视图;Cmd/Ctrl+Z
+ * 撤销、Shift+Z 或 Y 重做;「?」开帮助浮层(68 号票)。输入控件内(输入框/
+ * 文本域/下拉/可编辑区)让位给浏览器原生行为 —— 文本编辑的撤销归输入框自己。
+ * 列表视图下作用于画布的键(⌘Z / ⌘Y / ⌘G / F)各自让位,只有「?」照常。 */
 function isTypingTarget(e: KeyboardEvent): boolean {
   return isTypingTargetEl(e.target as HTMLElement | null)
 }
@@ -3785,6 +3786,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     }
     if (helpOpen.value) {
       helpOpen.value = false // 帮助浮层是栈顶浮层,先收(68 号票)。
+      return
+    }
+    // 97 号票:列表视图的 Esc 回画布。排在右键菜单、帮助之后(它们若叠在
+    // 列表上开着,先收),面板各支之前 —— 面板被藏起时开关态可能仍为真
+    // (藏而不关),不能让第一下 Esc 去关一个看不见的面板。次序:先取消顶栏
+    // 改名态(列表视图下改名照常可用),再回画布;一次按键只做一件事。
+    if (listView.value) {
+      if (topbarRef.value?.cancelRenaming()) {
+        return
+      }
+      setListView(false)
       return
     }
     if (assetPanelOpen.value) {
@@ -3845,11 +3857,18 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     return
   }
   const mod = e.metaKey || e.ctrlKey
+  // 97 号票:列表视图是只读覆盖层,画布被盖住 —— ⌘Z / ⌘Y / ⌘G 与下面的 F
+  // 各自带 listView 守卫:撤销、重做、成组会改被盖住的图,F 会动视口(来回
+  // 切换视口不变)。守卫放在 preventDefault 之后:键照旧被应用吃掉(⌘G 不
+  // 还给浏览器的「查找下一个」),只是动作不落到画布上。
   if (mod && (e.key === 'z' || e.key === 'Z')) {
     if (isTypingTarget(e)) {
       return
     }
     e.preventDefault()
+    if (listView.value) {
+      return
+    }
     if (e.shiftKey) {
       redoGraph()
     } else {
@@ -3862,6 +3881,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
       return
     }
     e.preventDefault()
+    if (listView.value) {
+      return
+    }
     redoGraph()
     return
   }
@@ -3872,6 +3894,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
       return
     }
     e.preventDefault()
+    if (listView.value) {
+      return
+    }
     if (e.shiftKey) {
       const group = getSelectedNodes.value.find((n) => isGroupNode(n))
       if (group) {
@@ -3908,7 +3933,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     return
   }
   if (e.key === 'f' || e.key === 'F') {
-    fitToView()
+    if (!listView.value) {
+      fitToView()
+    }
   }
 }
 
@@ -5241,12 +5268,16 @@ function backToList(): void {
       >
         加载画布…
       </div>
+      <!-- 97 号票:删除键在列表视图下传 null —— vue-flow 在 document 上监听
+           Backspace、会删掉被盖住的选中节点;null 让它的按键过滤器恒假,回
+           画布显式写回 'Backspace'。 -->
       <VueFlow
         class="flow"
         :min-zoom="ZOOM_MIN"
         :max-zoom="ZOOM_MAX"
         :nodes-connectable="false"
         :elements-selectable="!connecting && !groupDrawActive"
+        :delete-key-code="listView ? null : 'Backspace'"
         @nodes-change="onFlowNodesChange"
       >
         <Background :gap="24" />
