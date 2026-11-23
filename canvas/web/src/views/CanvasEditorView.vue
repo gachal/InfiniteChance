@@ -164,11 +164,24 @@ import {
 import { canInsertRecord } from '../records'
 import { cascadeAnchor, newNodeAnchor } from '../placement'
 import { loadPetCollapsed, savePetCollapsed } from '../canvasPet'
+import {
+  COMPOSER_AVOID_GAP,
+  loadMinimapOpen,
+  saveMinimapOpen,
+  TOOL_RAIL_MENU_GAP,
+  VIEW_DOCK_BOTTOM,
+  VIEW_DOCK_HEIGHT,
+  VIEW_DOCK_LEFT,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from '../viewDock'
 import { useComposerPlacement } from '../composables/useComposerPlacement'
 import { useEditorToast } from '../composables/useEditorToast'
 import CanvasTopbar from '../components/editor/CanvasTopbar.vue'
 import EditorAlerts from '../components/editor/EditorAlerts.vue'
 import CanvasContextMenu from '../components/editor/CanvasContextMenu.vue'
+import ToolRail, { type ToolRailAnchor } from '../components/editor/ToolRail.vue'
+import ViewDock from '../components/editor/ViewDock.vue'
 import EditorToast from '../components/editor/EditorToast.vue'
 import type { ContextMenuItem } from '../canvasContextMenu'
 import AssetPanel from '../components/AssetPanel.vue'
@@ -239,6 +252,9 @@ const {
   updateNodeData,
   viewport,
   vueFlowRef,
+  zoomIn,
+  zoomOut,
+  zoomTo,
 } = useVueFlow()
 
 const canvasName = ref('')
@@ -3556,20 +3572,74 @@ onPaneClick(() => {
 // 右键仅抑制浏览器默认菜单、不弹任何东西(节点右键动作留待另票);
 // typing target(节点内输入框/文本域)内右键保留原生菜单(复制粘贴)。
 // 画框模式激活期间 pane 被 overlay 劫持,右键不弹菜单(画框优先)。
+// 96 号票:工具岛「+」是同一份菜单的第二个入口,与画布右键走同一个
+// openContextMenu —— 守卫、贴边翻转、Esc 档、点外关闭逐项相同,只是不带落点。
 
-const contextMenu = ref<{ x: number; y: number } | null>(null)
+/** 菜单打开态(非空 = 开着)。x / y 是菜单左上角的期望位置(client 坐标,
+ * 贴边时由菜单组件钳制);anchored = 这个位置同时是新节点落点 —— 画布右键
+ * 为真(右键位置即落点),工具岛「+」为假(没有右键坐标,走无锚点落位)。 */
+const contextMenu = ref<{ x: number; y: number; anchored: boolean } | null>(null)
 
 function closeContextMenu(): void {
   contextMenu.value = null
 }
 
-onPaneContextMenu((event) => {
+/** 开菜单的唯一入口(画布右键与工具岛「+」共用):画框模式进行中不弹(画框
+ * 优先)—— 两个入口同受这一条守卫,不另设特例。 */
+function openContextMenu(x: number, y: number, anchored: boolean): void {
   if (groupDrawActive.value) {
     return
   }
+  contextMenu.value = { x, y, anchored }
+}
+
+onPaneContextMenu((event) => {
   event.preventDefault()
-  contextMenu.value = { x: event.clientX, y: event.clientY }
+  openContextMenu(event.clientX, event.clientY, true)
 })
+
+/** 工具岛「+」:菜单开在岛的右侧、与「+」纵向对齐(锚点 = 按钮的 client
+ * 矩形);只给屏幕位置、不给落点 —— 自工具岛添加的节点落当前视口中心。 */
+function onToolRailPlus(anchor: ToolRailAnchor): void {
+  openContextMenu(anchor.right + TOOL_RAIL_MENU_GAP, anchor.top, false)
+}
+
+// ---- 视图胶囊条(96 号票)----
+// 回全景 / 缩放 / 小地图开关 / 帮助的入口在左下角的胶囊条上;几何与滑杆换算在
+// viewDock.ts,组件(components/editor/ViewDock.vue)只持渲染与事件,这里只接动作。
+
+/** 回全景:快捷键 F 与胶囊条共用这一套参数。被撤除的旧缩放控件走的是
+ * vue-flow 默认参数(padding 0.1、无动画),与 F 不是一套 —— 两套并存到此
+ * 收成一套,不再各写一份。 */
+function fitToView(): void {
+  void fitView({ padding: 0.2, maxZoom: 1.2, duration: 250 })
+}
+
+/** 缩小 / 放大:vue-flow 的固定步进(÷1.2 / ×1.2,以视口中心为锚),与被撤除
+ * 的旧控件同手感。 */
+function onZoomOut(): void {
+  void zoomOut()
+}
+
+function onZoomIn(): void {
+  void zoomIn()
+}
+
+/** 拖动滑杆:载荷是组件换算并钳制过的画布倍率(sliderToZoom 在 ViewDock 里
+ * 已经做过一次,这里再除 100 就被钳回下限了);不带 duration —— 带了过渡,
+ * 滑块会滞后于指针、拖快时回跳。 */
+function onDockZoom(zoom: number): void {
+  void zoomTo(zoom)
+}
+
+// 小地图默认收起;开关跟人不跟画布(存 localStorage,坏值回落收起,存取在
+// viewDock.ts),开着时浮在胶囊条正上方(定位见模板里的定位壳)。
+const minimapOpen = ref(loadMinimapOpen())
+
+function toggleMinimap(): void {
+  minimapOpen.value = !minimapOpen.value
+  saveMinimapOpen(minimapOpen.value)
+}
 
 onNodeContextMenu(({ event }) => {
   if (isTypingTargetEl(event.target as HTMLElement | null)) {
@@ -3598,14 +3668,16 @@ function triggerUpload(): void {
   uploadInputEl.value?.click()
 }
 
-/** 菜单条目分发:落节点带右键锚点(右键位置即落点);分组进画框模式;
- * 素材库/生成记录/帮助保持既有 toggle 语义;上传触发持久层 file input。 */
+/** 菜单条目分发:落节点按入口带不带落点(画布右键:右键位置即落点;工具岛
+ * 「+」:无锚点,落视口中心);分组进画框模式;素材库/生成记录/帮助保持既有
+ * toggle 语义;上传触发持久层 file input。 */
 function onContextMenuSelect(item: ContextMenuItem): void {
   const c = item.command
   if (c.kind === 'add-node') {
-    // 菜单组件 select 先于 close 上抛,此刻菜单必还开着、右键锚点必在
-    // (onPick 内两连 emit 同步执行,close 的置空在本函数返回后才发生)。
-    addNode(c.nodeType, c.dataPatch, contextMenu.value!)
+    // 菜单组件 select 先于 close 上抛,此刻菜单必还开着(onPick 内两连 emit
+    // 同步执行,close 的置空在本函数返回后才发生)。
+    const menu = contextMenu.value
+    addNode(c.nodeType, c.dataPatch, menu?.anchored ? { x: menu.x, y: menu.y } : undefined)
     return
   }
   if (c.kind === 'group-draw') {
@@ -3786,7 +3858,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     return
   }
   if (e.key === 'f' || e.key === 'F') {
-    void fitView({ padding: 0.2, maxZoom: 1.2, duration: 250 })
+    fitToView()
   }
 }
 
@@ -5113,8 +5185,8 @@ function backToList(): void {
       </div>
       <VueFlow
         class="flow"
-        :min-zoom="0.2"
-        :max-zoom="2"
+        :min-zoom="ZOOM_MIN"
+        :max-zoom="ZOOM_MAX"
         :nodes-connectable="false"
         :elements-selectable="!connecting && !groupDrawActive"
         @nodes-change="onFlowNodesChange"
@@ -5123,13 +5195,27 @@ function backToList(): void {
         <!-- 缩放/回正控件与小地图(38 号票评审:画布变大后回全景不再只能
              靠刷新或记录面板定位)。深色主题在全局 style.css 覆写。 -->
         <Controls position="bottom-right" />
-        <MiniMap
-          position="bottom-left"
-          pannable
-          zoomable
-          :node-color="miniMapNodeColor"
-          :node-class-name="miniMapNodeClassName"
-        />
+        <!-- 96 号票:小地图默认收起,开关在视图胶囊条;开着时浮在胶囊条正上方
+             (小地图本体是 38 号票评审引入:画布变大后回全景不再只能靠刷新或
+             记录面板定位)。<MiniMap> 不透传 style / class(inheritAttrs: false,
+             只把 position 与 class 交给内层面板),偏移经外层定位壳给:左缘与
+             胶囊条齐平,底缘 = 胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。 -->
+        <div
+          v-if="minimapOpen"
+          class="canvas-minimap"
+          :style="{
+            left: `${VIEW_DOCK_LEFT}px`,
+            bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + COMPOSER_AVOID_GAP}px`,
+          }"
+        >
+          <MiniMap
+            position="bottom-left"
+            pannable
+            zoomable
+            :node-color="miniMapNodeColor"
+            :node-class-name="miniMapNodeClassName"
+          />
+        </div>
         <template #node-agent="nodeProps">
           <AgentNode
             :id="nodeProps.id"
@@ -5381,6 +5467,34 @@ function backToList(): void {
           />
         </template>
       </VueFlow>
+      <!-- 96 号票:工具岛 —— 创建与面板的常驻入口(组件内部 absolute 定位、领
+           --z-canvas-float)。三键接右键菜单「面板」段的同一批处理函数(toggle
+           语义,右缘面板互斥照旧);「+」经 onToolRailPlus 开同一份菜单,自这里
+           添加的节点落视口中心。加载遮罩在时不渲染:遮罩本就挡着画布交互,
+           岛浮到它上面会让加载途中添加的节点被随后的整图覆盖吞掉。 -->
+      <ToolRail
+        v-if="!loading"
+        @plus="onToolRailPlus"
+        @toggle-assets="toggleAssetPanel"
+        @toggle-records="toggleRecordsPanel"
+        @upload="triggerUpload"
+      />
+      <!-- 96 号票:视图胶囊条 —— 视图导航的常驻入口(组件内部 absolute 定位、领
+           --z-canvas-float,源序同工具岛在生成对话框之前)。缩放态喂 viewport.zoom;
+           帮助键与右键菜单「帮助」条目是同一句 toggle(「?」键开路径上「灯箱 /
+           编辑层在场不叠开」的守卫只对键盘有意义:那些层在场时遮罩本来就挡住
+           了按钮)。 -->
+      <ViewDock
+        v-if="!loading"
+        :zoom="viewport.zoom"
+        :minimap-open="minimapOpen"
+        @fit="fitToView"
+        @zoom-out="onZoomOut"
+        @zoom-in="onZoomIn"
+        @update:zoom="onDockZoom"
+        @toggle-minimap="toggleMinimap"
+        @help="helpOpen = !helpOpen"
+      />
       <!-- 92 号票:画布桌宠(化身壳,右下缺省驻位;收起 = 不渲染)。
            单击唤出助手面板,拖动改位置(按画布存 localStorage),与
            vue-flow 无交互、不进节点层(--z-pet 独立档)。
@@ -5802,6 +5916,17 @@ function backToList(): void {
   border-radius: var(--r-xl);
   background: var(--wash-soft);
   pointer-events: none;
+}
+
+/* 96 号票:小地图定位壳 —— 零尺寸的定位点,<MiniMap>(vue-flow 面板,absolute)
+   以它的左下角落在这里。面板自带的 15px 外边距在这里清掉:偏移已由壳上的
+   常量给足,再叠一层外边距小地图就不在胶囊条正上方了。 */
+.canvas-minimap {
+  position: absolute;
+}
+
+.canvas-minimap :deep(.vue-flow__panel) {
+  margin: 0;
 }
 
 /* 76 号票评审:上传隐藏 file input 住持久层,视觉不可见即可(原

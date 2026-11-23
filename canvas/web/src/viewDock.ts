@@ -15,6 +15,10 @@
 export const TOOL_RAIL_WIDTH = 56
 export const TOOL_RAIL_LEFT = 14
 
+/** 「+」弹出的菜单:菜单左上角距「+」按钮右缘。按钮在 56px 的岛里居中
+ * (右侧留 8px),所以菜单离岛 8px —— 不贴着岛,也不压住它。 */
+export const TOOL_RAIL_MENU_GAP = 16
+
 /** 视图胶囊条:高、距画布区左缘、距画布区底缘。 */
 export const VIEW_DOCK_HEIGHT = 38
 export const VIEW_DOCK_LEFT = 14
