@@ -185,7 +185,6 @@ describe('零新依赖(97 号票:缩略图复用 thumbnail.ts,分段控件与列
       '@infinitechance/ui',
       '@types/three',
       '@vue-flow/background',
-      '@vue-flow/controls',
       '@vue-flow/core',
       '@vue-flow/minimap',
       '@vitejs/plugin-vue',
