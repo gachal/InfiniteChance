@@ -1,23 +1,21 @@
 <script setup lang="ts">
 // 工具岛(96 号票):画布左缘垂直居中的常驻胶囊,创建与面板的常驻入口。
 // 自上而下:白圆「+」→ 素材库 / 生成记录 / 上传三枚图标键。纯上抛组件:
-// 「+」只报自己这一刻的 client 坐标矩形,菜单开在哪、落点在哪都由视图
-// 决定(自工具岛添加的节点走无锚点落位,没有右键坐标可用);三键是
-// toggle,开关状态在视图手里,本组件不做开启态标记(票面)。
+// 「+」只报菜单锚点用得到的两条边(按钮 client 矩形的右缘与顶缘),菜单开在
+// 哪、落点在哪都由视图决定(自工具岛添加的节点走无锚点落位,没有右键坐标
+// 可用);三键是 toggle,开关状态在视图手里,本组件不做开启态标记(票面)。
 import { TOOL_RAIL_LEFT, TOOL_RAIL_WIDTH } from '../../viewDock'
 import CanvasIcons from './CanvasIcons.vue'
 
-/** 「+」按钮的 client 坐标矩形四边:视图据此在岛的右侧、与「+」纵向对齐
- * 处开菜单(右键菜单本就用 client 坐标,同一口径)。 */
+/** 「+」按钮的 client 坐标锚点:菜单左上角开在「右缘 + 间距、顶缘」处(右键
+ * 菜单本就用 client 坐标,同一口径)。只带用得到的两条边,左缘与底缘不报。 */
 export interface ToolRailAnchor {
-  left: number
   right: number
   top: number
-  bottom: number
 }
 
 const emit = defineEmits<{
-  /** 点「+」:载荷是按钮此刻的 client 坐标矩形。 */
+  /** 点「+」:载荷是按钮此刻的 client 坐标锚点。 */
   plus: [anchor: ToolRailAnchor]
   toggleAssets: []
   toggleRecords: []
@@ -28,7 +26,7 @@ const emit = defineEmits<{
  * 而菜单位置本来只跟按钮在哪有关。 */
 function onPlus(event: MouseEvent): void {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  emit('plus', { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+  emit('plus', { right: rect.right, top: rect.top })
 }
 </script>
 

@@ -82,19 +82,31 @@ describe('ToolRail 工具岛(96 号票)', () => {
     ])
   })
 
-  it('「+」的载荷是按钮 client 坐标矩形的四边:量真实渲染矩形,不取事件坐标', () => {
+  it('「+」的载荷只带菜单锚点用得到的两条边:按钮 client 矩形的右缘与顶缘(量真实渲染矩形,不取事件坐标)', () => {
     const iface = railSource.match(/export interface ToolRailAnchor \{([^}]*)\}/)?.[1] ?? ''
-    expect([...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1])).toEqual([
-      'left',
-      'right',
-      'top',
-      'bottom',
-    ])
+    const fields = [...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1] ?? '')
+    // 菜单开在岛的右侧、与「+」纵向对齐:横取右缘、纵取顶缘——左缘与底缘
+    // 没人读,不进载荷。
+    expect(fields).toEqual(['right', 'top'])
     const fn = fnSource('onPlus')
     expect(fn).toContain('getBoundingClientRect()')
-    for (const side of ['left', 'right', 'top', 'bottom']) {
+    for (const side of fields) {
       expect(fn, side).toContain(`${side}: rect.${side}`)
     }
+  })
+
+  it('载荷的每个字段视图都读得到:onToolRailPlus 用到的 anchor.* 与载荷字段一一对应', () => {
+    const view = readFileSync(
+      fileURLToPath(new URL('../../views/CanvasEditorView.vue', import.meta.url)),
+      'utf8',
+    )
+    const start = view.indexOf('function onToolRailPlus(')
+    expect(start).toBeGreaterThan(-1)
+    const handler = view.slice(start, view.indexOf('\n}', start))
+    const iface = railSource.match(/export interface ToolRailAnchor \{([^}]*)\}/)?.[1] ?? ''
+    const fields = [...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1] ?? '')
+    const read_ = [...new Set([...handler.matchAll(/\banchor\.(\w+)/g)].map((m) => m[1] ?? ''))]
+    expect(read_.sort()).toEqual([...fields].sort())
   })
 
   it('定位绑 viewDock.ts 的几何常量(距左、宽),CSS 里不再写第二份', () => {
