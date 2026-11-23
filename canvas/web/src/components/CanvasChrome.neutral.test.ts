@@ -121,9 +121,11 @@ describe('换色回验(画布 chrome 文件集)', () => {
 })
 
 describe('主操作 = 白底墨字(--primary / --primary-ink,hover --primary-hover)', () => {
-  it('顶栏改名「保存」、告警条主按钮、角色抽屉主按钮(含 mini)', () => {
+  // 对话框发送键的同款钉在 GenerationComposer.panel.test.ts(连同 36px 圆形)。
+  it('助手「批准应用」与发送、顶栏改名「保存」、告警条主按钮、角色抽屉主按钮(含 mini)', () => {
     const sources = readOwn()
     const primaries: Array<[file: string, base: string, hover: string]> = [
+      ['components/AssistantPanel.vue', '\n.primary {', '\n.primary:hover:not(:disabled) {'],
       ['components/editor/CanvasTopbar.vue', '\n.primary {', '\n.primary:hover {'],
       ['components/editor/EditorAlerts.vue', '\n.primary {', '\n.primary:hover {'],
       ['components/AssetDrawer.vue', '\n.primary {', '\n.primary:hover:not(:disabled) {'],

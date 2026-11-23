@@ -304,7 +304,7 @@ function onPick(item: ContextMenuItem): void {
 
 /* tone 色对与原工具栏按钮一一对应(类型色留给节点;中性档走次级字色 +
    白 wash)。.tone-accent 是 13 tone 的成员(Agent 条目),照票保留工作灯
-   蓝 —— 它是全仓库 --accent 除运行态外唯一登记的例外。 */
+   蓝 —— 它是工作灯蓝除运行态之外唯一登记的例外(95 号票)。 */
 .tone-accent {
   background: rgba(var(--accent-rgb), 0.2);
   color: var(--accent);

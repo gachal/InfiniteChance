@@ -1761,7 +1761,7 @@ textarea::placeholder {
 .segment button.on,
 .segment button.on:hover:not(:disabled),
 .ratio-tile.on,
-  .ratio-tile.on:hover:not(:disabled) {
+.ratio-tile.on:hover:not(:disabled) {
   background: var(--primary);
   color: var(--primary-ink);
   font-weight: 600;
