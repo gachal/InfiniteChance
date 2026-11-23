@@ -26,6 +26,61 @@ function fnSource(name: string): string {
   return script.slice(start, script.indexOf('\n}', start))
 }
 
+/** 摘一个顶层 const 声明的源码段(多行写法:到第一个零列闭括号),断言按声明 scoped。 */
+function declSource(name: string): string {
+  const start = script.indexOf(`const ${name} =`)
+  expect(start, `缺声明 ${name}`).toBeGreaterThan(-1)
+  return script.slice(start, script.indexOf('\n)', start) + 2)
+}
+
+/** 模板里某个组件(恰好挂载一次)的开标签。 */
+function openTag(name: string): string {
+  const tags = [...markup.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'g'))].map((m) => m[0])
+  expect(tags, `${name} 的挂载数`).toHaveLength(1)
+  return tags[0] ?? ''
+}
+
+/** 开标签上的属性(静态属性与 :x / @x / v-x 绑定 alike):{ 名: 原名 }。 */
+function attrs(tag: string): Record<string, string> {
+  return Object.fromEntries([...tag.matchAll(/([^\s=/>"']+)="([^"]*)"/g)].map((m) => [m[1] ?? '', m[2] ?? '']))
+}
+
+const camelToKebab = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+const kebabToCamel = (name: string): string => name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
+
+/** 开标签上的属性绑定(不含事件):{ 名(kebab): 表达式 }。 */
+function bindings(tag: string): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(attrs(tag))
+      .filter(([name]) => name.startsWith(':'))
+      .map(([name, value]) => [name.slice(1), value]),
+  )
+}
+
+/** 开标签上的事件接线:{ emit 名(驼峰): 处理表达式 }。 */
+function listeners(tag: string): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(attrs(tag))
+      .filter(([name]) => name.startsWith('@'))
+      .map(([name, handler]) => [kebabToCamel(name.slice(1)), handler]),
+  )
+}
+
+/** 组件 defineProps 里声明的 prop 名。 */
+function declaredProps(source: string): string[] {
+  const block = source.match(/defineProps<\{([\s\S]*?)\}>\(\)/)?.[1] ?? ''
+  return [...block.matchAll(/^\s*(\w+)\??: /gm)].map((m) => m[1] ?? '')
+}
+
+/** 组件 defineEmits 里声明的事件名(模板监听写 kebab-case,这里取驼峰原名)。 */
+function declaredEmits(source: string): string[] {
+  const block = source.match(/defineEmits<\{([\s\S]*?)\}>\(\)/)?.[1] ?? ''
+  return [...block.matchAll(/^\s+'?([\w:]+)'?: \[/gm)].map((m) => m[1] ?? '')
+}
+
+const topbarSource = read('../components/editor/CanvasTopbar.vue')
+const listViewSource = read('../components/editor/CanvasListView.vue')
+
 describe('定位共用同一个函数(97 号票:生成记录「定位」与列表点卡片同款)', () => {
   it('locateNode 按节点 id 定位:找节点 → 清旧选区 → 唯一选中 → 收到该节点', () => {
     const locate = fnSource('locateNode')
@@ -44,5 +99,95 @@ describe('定位共用同一个函数(97 号票:生成记录「定位」与列�
   it('定位参数只写一份:全视图只有 locateNode 里那一次「收到单节点」的 fitView', () => {
     expect([...script.matchAll(/fitView\(\{ nodes: \[/g)]).toHaveLength(1)
     expect(fnSource('locateNode')).toContain('fitView({ nodes: [nodeId]')
+  })
+})
+
+describe('视图状态住视图(97 号票:不记视图状态,每次进画布默认「画布」)', () => {
+  it('listView 是视图里的 ref,缺省 false', () => {
+    expect(script).toContain('const listView = ref(false)')
+  })
+
+  it('只有一个写入口 setListView:全视图只有它给 listView 赋值(分段、点卡片、空态、Esc 都走它)', () => {
+    const writes = [...script.matchAll(/listView\.value\s*=[^=]/g)]
+    expect(writes).toHaveLength(1)
+    expect(fnSource('setListView')).toContain('listView.value = next')
+  })
+
+  it('listView 不进 localStorage:视图脚本里没有任何 localStorage 写入', () => {
+    expect(script).not.toMatch(/localStorage\s*\.\s*(?:setItem|removeItem)\s*\(/)
+    expect(script).not.toMatch(/localStorage\s*\[\s*'[^']*'\s*\]\s*=[^=]/)
+  })
+})
+
+describe('顶栏「画布 / 列表」分段接视图状态(97 号票)', () => {
+  it('<CanvasTopbar> 把 listView 镜像给分段控件,分段事件接切视图的唯一入口', () => {
+    const tag = openTag('CanvasTopbar')
+    expect(bindings(tag)['list-view']).toBe('listView')
+    expect(listeners(tag)['update:listView']).toBe('setListView')
+  })
+
+  it('顶栏声明的每个 prop 与 emit 都有对应绑定,不多不少', () => {
+    const tag = openTag('CanvasTopbar')
+    expect(Object.keys(bindings(tag)).sort()).toEqual(declaredProps(topbarSource).map(camelToKebab).sort())
+    expect(Object.keys(listeners(tag)).sort()).toEqual(declaredEmits(topbarSource).sort())
+  })
+})
+
+describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单实例、顶栏保留)', () => {
+  it('<CanvasListView v-if="listView"> 挂在 .canvas-wrap 内、</VueFlow> 之后(与 <VueFlow> 同级),只挂一次', () => {
+    const tag = openTag('CanvasListView')
+    expect(tag).toContain('v-if="listView"')
+    const at = markup.indexOf('<CanvasListView')
+    expect(markup.indexOf('class="canvas-wrap"')).toBeLessThan(at)
+    expect(at).toBeGreaterThan(markup.lastIndexOf('</VueFlow>'))
+    // 上传隐藏 input 之前 = 画布区之内。
+    expect(at).toBeLessThan(markup.indexOf('ref="uploadInputEl"'))
+    // 单实例由 v-if 保证:不带 :key 的 v-for 之类的多实例写法。
+    expect(tag).not.toContain('v-for')
+  })
+
+  it('覆盖层根即壳:画布区是定位包含块(position: relative),覆盖层自己 absolute 铺满', () => {
+    const style = viewSource.slice(viewSource.indexOf('<style scoped>'))
+    const start = style.indexOf('\n.canvas-wrap {')
+    expect(style.slice(start, style.indexOf('}', start))).toContain('position: relative;')
+    expect(listViewSource).toContain('z-index: var(--z-editor-layer)')
+  })
+
+  it('组件声明的每个 prop 与 emit 都有对应绑定,不多不少', () => {
+    const tag = openTag('CanvasListView')
+    expect(Object.keys(bindings(tag)).sort()).toEqual(declaredProps(listViewSource).map(camelToKebab).sort())
+    expect(Object.keys(listeners(tag)).sort()).toEqual(declaredEmits(listViewSource).sort())
+  })
+
+  it('接线名:节点入参 listNodes、任务状态查法 listTaskStatusOf(脚本里的具名函数,模板不写内联箭头)', () => {
+    const tag = openTag('CanvasListView')
+    expect(bindings(tag)).toEqual({ nodes: 'listNodes', 'task-status-of': 'listTaskStatusOf' })
+    expect(tag).not.toContain('=>')
+  })
+
+  it('节点入参取图内节点数组(数组序),类型经 normalizeNodeType 归一而不是断言', () => {
+    const nodes = declSource('listNodes')
+    expect(nodes).toContain('flowNodes.value.map(')
+    expect(nodes).toContain('type: normalizeNodeType(n.type)')
+    expect(nodes).not.toContain(' as ')
+  })
+
+  it('任务状态查法读 taskSync.byNode:列表角标与节点卡同一张表', () => {
+    expect(fnSource('listTaskStatusOf')).toContain('taskSync.byNode.get(nodeId)?.status')
+  })
+
+  it('事件接线:select → 回画布并定位,back → 回画布', () => {
+    expect(listeners(openTag('CanvasListView'))).toEqual({
+      select: 'selectFromList',
+      back: 'setListView(false)',
+    })
+  })
+
+  it('点卡片:先回画布,再走共用的 locateNode', () => {
+    const handler = fnSource('selectFromList')
+    const back = handler.indexOf('setListView(false)')
+    const locate = handler.indexOf('locateNode(nodeId)')
+    expect(back).toBeGreaterThan(-1)
+    expect(locate).toBeGreaterThan(back)
   })
 })

@@ -15,6 +15,7 @@ import {
   type AssetRecord,
   type CanvasDetail,
   type CanvasTask,
+  type CanvasTaskStatus,
   type CharacterRecord,
   type CharacterVariantRecord,
   type ModelPriceSummary,
@@ -151,6 +152,7 @@ import type { SheetCharacterFacts } from '../sheet'
 import { useAutosave } from '../composables/useAutosave'
 import { useCanvasTasks } from '../composables/useCanvasTasks'
 import { isHelpToggleKey } from '../canvasHelp'
+import type { CanvasListNode } from '../canvasList'
 import { isTypingTargetEl } from '../keyboardGuard'
 import { assetContentURL } from '../thumbnail'
 import { useConnection } from '../composables/useConnection'
@@ -179,6 +181,7 @@ import { useEditorToast } from '../composables/useEditorToast'
 import CanvasTopbar from '../components/editor/CanvasTopbar.vue'
 import EditorAlerts from '../components/editor/EditorAlerts.vue'
 import CanvasContextMenu from '../components/editor/CanvasContextMenu.vue'
+import CanvasListView from '../components/editor/CanvasListView.vue'
 import ToolRail, { type ToolRailAnchor } from '../components/editor/ToolRail.vue'
 import ViewDock from '../components/editor/ViewDock.vue'
 import EditorToast from '../components/editor/EditorToast.vue'
@@ -3640,6 +3643,42 @@ function toggleMinimap(): void {
   saveMinimapOpen(minimapOpen.value)
 }
 
+// ---- 列表视图(97 号票)----
+// 同一张画布的另一种看法:顶栏「画布 / 列表」分段切入的整页只读覆盖层
+// (CanvasListView),盖住画布区、顶栏保留。状态住这里、不落 localStorage
+// —— 组件重建即回「画布」。来回切换不碰 <VueFlow>(不卸载、不改尺寸与
+// 显示、不调 fitView):视口靠 vue-flow 自己的状态原样留着;把画布藏成
+// display: none 会让视口 helper 退化成空操作,回画布后 fitView / 定位都
+// 不生效。
+const listView = ref(false)
+
+/** 切视图的唯一入口(顶栏分段、点卡片、空态「回画布」、Esc 都走这里)。 */
+function setListView(next: boolean): void {
+  listView.value = next
+}
+
+/** 列表视图的节点入参(图内数组序)。视图里唯一的节点数组是 vue-flow 的
+ * flowNodes(类型层 type 是 string;normalizeNodes 带类型的结果只喂给
+ * setNodes、不留存),这里经 normalizeNodeType 归一成 CanvasNodeType ——
+ * 与小地图配色 / isGroupNode 同款读法,不做断言。只投影 id / type / data
+ * 三个语义字段,派生判定在 canvasList.ts。 */
+const listNodes = computed<CanvasListNode[]>(() =>
+  flowNodes.value.map((n) => ({ id: n.id, type: normalizeNodeType(n.type), data: n.data })),
+)
+
+/** 节点 id → 绑定任务的状态(列表角标的数据源):读任务同步的 byNode 表,
+ * 与节点卡 `:task="taskSync.byNode.get(id)"` 同一张。写成脚本里的具名函数
+ * 是为了引用稳定 —— 模板内联箭头每次重渲染都换新,会让列表的派生白算。 */
+function listTaskStatusOf(nodeId: string): CanvasTaskStatus | undefined {
+  return taskSync.byNode.get(nodeId)?.status
+}
+
+/** 点列表卡片:回画布并定位该节点(生成记录「定位」同一个 locateNode)。 */
+function selectFromList(nodeId: string): void {
+  setListView(false)
+  locateNode(nodeId)
+}
+
 onNodeContextMenu(({ event }) => {
   if (isTypingTargetEl(event.target as HTMLElement | null)) {
     return
@@ -5158,10 +5197,12 @@ function backToList(): void {
       :save-state="autosave.state.value"
       :task-active-count="taskSync.activeCount.value"
       :pet-collapsed="petCollapsed"
+      :list-view="listView"
       @back="backToList"
       @rename="commitRename"
       @assistant="toggleAssistantPanel"
       @toggle-pet="togglePetCollapsed"
+      @update:list-view="setListView"
     />
 
     <EditorAlerts
@@ -5471,6 +5512,18 @@ function backToList(): void {
           />
         </template>
       </VueFlow>
+      <!-- 97 号票:列表视图 —— 整页只读覆盖层,盖住画布区(顶栏与横幅列保留)。
+           不 Teleport、与 <VueFlow> 同级:画布不卸载、尺寸不变(藏成 display: none
+           会让视口 helper 失效,回画布后 fitView / 定位都不生效),来回切换视口
+           原样留着。点卡片 = 回画布 + 定位(生成记录「定位」同一个 locateNode);
+           空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。 -->
+      <CanvasListView
+        v-if="listView"
+        :nodes="listNodes"
+        :task-status-of="listTaskStatusOf"
+        @select="selectFromList"
+        @back="setListView(false)"
+      />
       <!-- 96 号票:工具岛 —— 创建与面板的常驻入口(组件内部 absolute 定位、领
            --z-canvas-float)。三键接右键菜单「面板」段的同一批处理函数(toggle
            语义,右缘面板互斥照旧);「+」经 onToolRailPlus 开同一份菜单,自这里

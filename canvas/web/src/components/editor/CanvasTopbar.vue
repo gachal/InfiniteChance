@@ -5,7 +5,12 @@
 // 桌宠(92 号票)缺位时的画布助手面板入口,点击上抛由视图开关面板。
 // 92 号票 +「桌宠」开关:收起/唤出桌宠(收起 = 不渲染;状态按画布存
 // localStorage,视图持有 petCollapsed 并持久)。
+// 97 号票 +「画布 / 列表」分段:画布名之后、改名表单态之外常驻;选中值是
+// 视图状态的只读镜像,点段上抛(视图住 listView),本组件不持视图状态。
+// 列表视图下右侧只留保存状态。
 import { computed, ref } from 'vue'
+
+import CanvasSegmented from './CanvasSegmented.vue'
 
 const props = defineProps<{
   ipId: number
@@ -15,6 +20,8 @@ const props = defineProps<{
   taskActiveCount: number
   /** 桌宠当前是否收起(按钮文案随之切换)。 */
   petCollapsed?: boolean
+  /** 当前是否在列表视图(97 号票):true =「列表」段选中,右侧只留保存状态。 */
+  listView: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,10 +29,18 @@ const emit = defineEmits<{
   rename: [draft: string]
   assistant: []
   togglePet: []
+  /** 「画布 / 列表」分段:请求切到哪个视图(true = 列表)。 */
+  'update:listView': [listView: boolean]
 }>()
 
 const renaming = ref(false)
 const renameDraft = ref('')
+
+/** 「画布 / 列表」两段(顺序即渲染序)。 */
+const VIEW_OPTIONS = [
+  { value: 'canvas', label: '画布' },
+  { value: 'list', label: '列表' },
+]
 
 const saveLabel = computed(() => {
   switch (props.saveState) {
@@ -116,38 +131,53 @@ defineExpose({ cancelRenaming })
       </button>
     </template>
 
-    <button
-      class="ghost assistant-toggle"
-      type="button"
-      title="画布助手:对话修改画布(建/改/删节点、连线、触发生成)"
-      @click="emit('assistant')"
-    >
-      助手
-    </button>
+    <!-- 97 号票:「画布 / 列表」分段 —— 改名表单的 v-if / v-else 之外,改名态
+         与常驻态都紧跟画布名。选中值是视图状态的只读镜像,点段上抛。 -->
+    <CanvasSegmented
+      :options="VIEW_OPTIONS"
+      :model-value="listView ? 'list' : 'canvas'"
+      aria-label="画布视图"
+      @update:model-value="emit('update:listView', $event === 'list')"
+    />
 
-    <!-- 92 号票:桌宠收起/唤出开关(收起 = 不渲染;状态按画布记忆)。 -->
-    <button
-      class="ghost pet-toggle"
-      type="button"
-      :title="petCollapsed ? '唤出画布桌宠' : '收起画布桌宠'"
-      @click="emit('togglePet')"
-    >
-      {{ petCollapsed ? '唤出桌宠' : '收起桌宠' }}
-    </button>
+    <!-- 右侧组:常驻的包裹元素(没有 v-if),右对齐的支点在它身上 —— 列表视图
+         下「助手」「收起桌宠」与在途任务数都不渲染,保存状态仍贴右缘。 -->
+    <div class="topbar-right">
+      <button
+        v-if="!listView"
+        class="ghost assistant-toggle"
+        type="button"
+        title="画布助手:对话修改画布(建/改/删节点、连线、触发生成)"
+        @click="emit('assistant')"
+      >
+        助手
+      </button>
 
-    <span
-      class="save-state"
-      :data-state="saveState"
-    >
-      {{ saveLabel }}
-    </span>
+      <!-- 92 号票:桌宠收起/唤出开关(收起 = 不渲染;状态按画布记忆)。 -->
+      <button
+        v-if="!listView"
+        class="ghost pet-toggle"
+        type="button"
+        :title="petCollapsed ? '唤出画布桌宠' : '收起画布桌宠'"
+        @click="emit('togglePet')"
+      >
+        {{ petCollapsed ? '唤出桌宠' : '收起桌宠' }}
+      </button>
 
-    <span
-      v-if="taskActiveCount > 0"
-      class="task-state"
-    >
-      生成中 {{ taskActiveCount }} 个任务…
-    </span>
+      <span
+        class="save-state"
+        :data-state="saveState"
+      >
+        {{ saveLabel }}
+      </span>
+
+      <span
+        v-if="taskActiveCount > 0 && !listView"
+        class="task-state"
+      >
+        生成中 {{ taskActiveCount }} 个任务…
+      </span>
+    </div>
   </header>
 </template>
 
@@ -194,15 +224,18 @@ defineExpose({ cancelRenaming })
   background: var(--wash-soft);
 }
 
+/* 不撑满剩余宽度(97 号票):表单一撑满,紧随其后的「画布 / 列表」分段在
+   改名态会被推到右侧、改完名又跳回画布名旁;右对齐由 .topbar-right 自己
+   负责,不再借表单占位。 */
 .rename-form {
   display: flex;
   gap: var(--sp-sm);
-  flex: 1;
 }
 
+/* 基准宽 320px、顶栏过窄时可缩:表单不再撑满后,输入框的宽度由这里给足
+   (此前靠 flex: 1 + max-width 在撑满的表单里长到 320)。 */
 .rename-form input {
-  flex: 1;
-  max-width: 320px;
+  flex: 0 1 320px;
   background: var(--wash-soft);
   border: 1px solid var(--line-control);
   border-radius: var(--r-md);
@@ -217,8 +250,18 @@ defineExpose({ cancelRenaming })
   outline: none;
 }
 
-.assistant-toggle {
+/* 右侧组(助手 / 桌宠开关 / 保存状态 / 在途任务数):间距与顶栏本体同档。
+   右对齐的支点在这个常驻的包裹元素上,不在「助手」按钮上 —— 97 号票起
+   列表视图下助手按钮不渲染,支点若还在它身上,保存状态会贴到分段控件
+   右边。 */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-lg);
   margin-left: auto;
+}
+
+.assistant-toggle {
   font-weight: 600;
 }
 
