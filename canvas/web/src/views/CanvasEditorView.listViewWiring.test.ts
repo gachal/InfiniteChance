@@ -1,8 +1,9 @@
 // 97 号票接线切片的源码钉(readFileSync 范式,视图无挂载测试,
 // CanvasEditorView.wiring.test.ts(96 号票)同款)。钉的是「接没接上」:定位
 // 共用同一个函数、顶栏分段与视图状态接线、整页覆盖层挂进画布区、「藏而不关」
-// 逐件守卫、键盘守卫与 Esc 次序。组件内部结构各在 CanvasTopbar.test.ts /
-// CanvasListView.test.ts / CanvasSegmented.test.ts,派生规则在 canvasList.test.ts。
+// 逐件守卫、键盘守卫与 Esc 次序、来回切换视口不变、键位速查与实现对账。
+// 组件内部结构各在 CanvasTopbar.test.ts / CanvasListView.test.ts /
+// CanvasSegmented.test.ts,派生规则在 canvasList.test.ts。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -42,7 +43,7 @@ function openTag(name: string): string {
   return tags[0] ?? ''
 }
 
-/** 开标签上的属性(静态属性与 :x / @x / v-x 绑定 alike):{ 名: 原名 }。 */
+/** 开标签上的属性(静态属性与 :x / @x / v-x 绑定一律计入):{ 名: 值 }。 */
 function attrs(tag: string): Record<string, string> {
   return Object.fromEntries([...tag.matchAll(/([^\s=/>"']+)="([^"]*)"/g)].map((m) => [m[1] ?? '', m[2] ?? '']))
 }
@@ -117,9 +118,12 @@ describe('视图状态住视图(97 号票:不记视图状态,每次进画布默�
     expect(fnSource('setListView')).toContain('listView.value = next')
   })
 
-  it('listView 不进 localStorage:视图脚本里没有任何 localStorage 写入', () => {
+  it('listView 不进 localStorage:视图脚本里没有任何 localStorage 写入,切视图也不调存取函数', () => {
     expect(script).not.toMatch(/localStorage\s*\.\s*(?:setItem|removeItem)\s*\(/)
     expect(script).not.toMatch(/localStorage\s*\[\s*'[^']*'\s*\]\s*=[^=]/)
+    // 视图的持久化都经小模块(loadMinimapOpen / savePetCollapsed 一类):切视图
+    // 这条路上不许出现任何 save*。
+    expect(fnSource('setListView')).not.toMatch(/\bsave\w*\(/)
   })
 })
 
