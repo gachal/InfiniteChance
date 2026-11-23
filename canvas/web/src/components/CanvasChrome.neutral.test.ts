@@ -44,9 +44,53 @@ function linesWith(sources: Record<string, string>, keywords: string[]): string[
   return hits
 }
 
+/** 列出引用某关键词的声明及其所在规则的选择器(「选择器 { 声明 }」);
+   多行选择器并成一行,@media 内的规则带上外层条件;注释不算声明。 */
+function declsWith(sources: Record<string, string>, keyword: string): string[] {
+  const out: string[] = []
+  for (const [file, raw] of Object.entries(sources)) {
+    const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    let selector = ''
+    for (const line of src.split('\n').map((l) => l.trim())) {
+      if (line.endsWith('{')) {
+        selector = `${selector} ${line.slice(0, -1).trim()}`.trim()
+      } else if (line === '}') {
+        selector = ''
+      } else if (line.endsWith(',')) {
+        selector = line
+      } else if (line.includes(keyword)) {
+        out.push(`${file}  ${selector} { ${line.replace(/;$/, '')} }`)
+      }
+    }
+  }
+  return out
+}
+
 describe('换色回验(画布 chrome 文件集)', () => {
   it('蓝紫系退役 token 零引用:estimate-ink / indigo-soft / accent-ink / accent-soft', () => {
     const retired = ['--estimate-ink', '--indigo-soft', '--accent-ink', '--accent-soft']
     expect(linesWith(readOwn(), retired)).toEqual([])
+  })
+
+  it('工作灯蓝只剩运行态两处与右键菜单 .tone-accent 的登记例外', () => {
+    // 期望取自票「运行态三类」与编排裁决 #3,不从代码抄:多一处少一处都红。
+    // 95 号票起 --accent 只在干活时亮(排队/运行中的状态字、在途任务数),
+    // .tone-accent 是 13 tone 的成员,照票不动。
+    expect(declsWith(readOwn(), '--accent')).toEqual([
+      'components/GenerationRecordsPanel.vue  .status.st-queued, .status.st-running { color: var(--accent) }',
+      'components/editor/CanvasContextMenu.vue  .tone-accent { background: rgba(var(--accent-rgb), 0.2) }',
+      'components/editor/CanvasContextMenu.vue  .tone-accent { color: var(--accent) }',
+      'components/editor/CanvasTopbar.vue  .task-state { color: var(--accent) }',
+    ])
+  })
+
+  it('素材面板「直接环视」浮层钮的底色走中性 token,不再写死蓝黑三元组', () => {
+    const assetPanel = readOwn()['components/AssetPanel.vue'] ?? ''
+    expect(assetPanel.includes('16, 21, 31')).toBe(false)
+    const start = assetPanel.indexOf('\n.pano-view {')
+    expect(start).toBeGreaterThan(-1)
+    expect(assetPanel.slice(start, assetPanel.indexOf('}', start))).toContain(
+      'background: rgba(var(--surface-raised-rgb), 0.72);',
+    )
   })
 })

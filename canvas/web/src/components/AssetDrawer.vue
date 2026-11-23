@@ -1900,7 +1900,7 @@ onUnmounted(() => {
     box-shadow var(--dur-fast) var(--ease);
 }
 
-/* 工作灯焦点:与生成对话框输入同款(描边转交互蓝 + 极淡光晕)。 */
+/* 白系焦点(95 号票):描边转选中档 + 极淡白晕。 */
 .field input:focus,
 .field textarea:focus,
 .variant-new input:focus,
@@ -1908,8 +1908,8 @@ onUnmounted(() => {
 .variant-new textarea:focus,
 .variant-edit textarea:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 3px var(--halo-selected);
 }
 
 .field textarea {
@@ -2029,8 +2029,8 @@ onUnmounted(() => {
 }
 
 .variant-list li.active {
-  border-color: rgba(var(--accent-rgb), 0.6);
-  background: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-action);
+  background: var(--wash-active);
 }
 
 .variant-open {

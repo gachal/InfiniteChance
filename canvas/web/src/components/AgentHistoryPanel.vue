@@ -224,8 +224,8 @@ function onImageError(ref: string, messageIndex: number, mediaIndex: number): vo
 }
 
 .turn[data-role='user'] .bubble {
-  background: rgba(var(--accent-rgb), 0.14);
-  border-color: rgba(var(--accent-rgb), 0.35);
+  background: var(--wash-fill);
+  border-color: var(--line-action);
 }
 
 .media-row {

@@ -444,9 +444,9 @@ onMounted(refresh)
 
 .scope-filter button.active,
 .kind-filter button.active {
-  background: rgba(var(--accent-rgb), 0.25);
+  background: var(--wash-active);
   color: inherit;
-  border-color: rgba(var(--accent-rgb), 0.6);
+  border-color: var(--line-action);
 }
 
 .upload-row {
@@ -533,7 +533,7 @@ onMounted(refresh)
   right: 4px;
   bottom: 4px;
   border: 1px solid rgba(103, 232, 249, 0.55);
-  background: rgba(16, 21, 31, 0.72);
+  background: rgba(var(--surface-raised-rgb), 0.72);
   color: #67e8f9;
   border-radius: var(--r-md);
   padding: 2px 8px;

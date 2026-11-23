@@ -769,7 +769,7 @@ select {
 }
 
 select:focus {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
   outline: none;
 }
 
@@ -908,7 +908,7 @@ select:focus {
 }
 
 .turn[data-role='user'] .bubble {
-  background: rgba(var(--accent-rgb), 0.14);
+  background: var(--wash-fill);
 }
 
 .bubble.streaming {
@@ -929,7 +929,7 @@ select:focus {
 
 /* 「先询问我」变更清单确认卡:整批批准/拒绝,不做逐项勾选。 */
 .change-card {
-  border: 1px solid rgba(var(--accent-rgb), 0.5);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-lg);
   padding: var(--sp-md);
   display: flex;
@@ -995,7 +995,7 @@ select:focus {
 }
 
 .composer textarea:focus {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
   outline: none;
 }
 

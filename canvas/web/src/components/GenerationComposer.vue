@@ -1149,7 +1149,7 @@ function ratioShapeStyle(value: string): Record<string, string> {
 }
 
 /* 动作钮 / 分段 chips / 比例 tile 共用同一按钮基形:无边框 + 次级文字 +
-   wash 交互(hover 提亮、选中实心 accent、禁用降透明),公共声明收编为
+   wash 交互(hover 提亮、选中实心主操作白、禁用降透明),公共声明收编为
    一条;差异项(底色深浅、圆角、内距、布局)各选择器自理。 */
 .action-btn,
 .segment button,
@@ -1433,8 +1433,8 @@ textarea::placeholder {
 }
 
 /* @ 引用浮层:贴输入框上沿左对齐,列表常显全部可 @ 条目(不做过滤)。
-   浮层是悬浮件,保留对话框影 + accent 细描边与面板断开(不在壳体无边框
-   协议内)。 */
+   浮层是悬浮件,保留对话框影 + 白系细描边与面板断开(95 号票:浮层壳
+   一律有描边,取可点击档)。 */
 .mention-overlay {
   position: absolute;
   left: 0;
@@ -1443,7 +1443,7 @@ textarea::placeholder {
   z-index: 2;
   padding: 4px;
   background: rgba(var(--surface-panel-rgb), 0.98);
-  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-dialog);
 }
@@ -1468,7 +1468,7 @@ textarea::placeholder {
 }
 
 .mention-list li.on {
-  background: rgba(var(--accent-rgb), 0.16);
+  background: var(--wash-active);
 }
 
 .mention-list img {
@@ -1826,7 +1826,7 @@ textarea::placeholder {
 }
 
 .style-row input {
-  accent-color: var(--accent);
+  accent-color: var(--primary);
   margin: 0;
 }
 
@@ -1845,7 +1845,7 @@ textarea::placeholder {
 .duration-slider {
   flex: 1;
   min-width: 0;
-  accent-color: var(--accent);
+  accent-color: var(--primary);
 }
 
 .duration-number {

@@ -209,7 +209,7 @@ defineExpose({ cancelRenaming })
 }
 
 .rename-form input:focus {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
   outline: none;
 }
 
