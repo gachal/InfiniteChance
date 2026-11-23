@@ -66,6 +66,31 @@ function declsWith(sources: Record<string, string>, keyword: string): string[] {
   return out
 }
 
+/** 摘 CSS 规则段(选择器到第一个 `}`),用于 scoped 样式钉
+   (GenerationComposer.panel.test.ts 同款助手,测试间不互相 import)。 */
+function cssRule(src: string, selector: string): string {
+  const start = src.indexOf(selector)
+  expect(start).toBeGreaterThan(-1)
+  return src.slice(start, src.indexOf('}', start))
+}
+
+/** 列出「元素级 button 规则」(选择器以 button 结尾)里声明了 border: none 的
+   选择器。scoped 编译后 `X button[data-v]` 比 `.ghost[data-v]` 多一位元素
+   权重,这类规则里的 border: none 会恒胜次要按钮自己的描边 —— 95 号票前
+   顶栏「← IP / 助手 / 桌宠开关」、助手面板「新建 / 删除 / 拒绝」、告警条
+   「重试 / 返回列表」与危险钮的描边就是这么被压没的。 */
+function buttonBaseRulesKillingBorder(src: string): string[] {
+  const style = src.slice(src.indexOf('<style'))
+  return [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selectors, body]) =>
+      selectors
+        .trim()
+        .split(',')
+        .some((s) => /(^|\s)button\s*$/.test(s.trim()) && /border:\s*none/.test(body)),
+    )
+    .map(([, selectors]) => selectors.trim())
+}
+
 describe('换色回验(画布 chrome 文件集)', () => {
   it('蓝紫系退役 token 零引用:estimate-ink / indigo-soft / accent-ink / accent-soft', () => {
     const retired = ['--estimate-ink', '--indigo-soft', '--accent-ink', '--accent-soft']
@@ -92,5 +117,69 @@ describe('换色回验(画布 chrome 文件集)', () => {
     expect(assetPanel.slice(start, assetPanel.indexOf('}', start))).toContain(
       'background: rgba(var(--surface-raised-rgb), 0.72);',
     )
+  })
+})
+
+describe('主操作 = 白底墨字(--primary / --primary-ink,hover --primary-hover)', () => {
+  it('顶栏改名「保存」、告警条主按钮、角色抽屉主按钮(含 mini)', () => {
+    const sources = readOwn()
+    const primaries: Array<[file: string, base: string, hover: string]> = [
+      ['components/editor/CanvasTopbar.vue', '\n.primary {', '\n.primary:hover {'],
+      ['components/editor/EditorAlerts.vue', '\n.primary {', '\n.primary:hover {'],
+      ['components/AssetDrawer.vue', '\n.primary {', '\n.primary:hover:not(:disabled) {'],
+      ['components/AssetDrawer.vue', '\n.mini.primary {', '\n.mini.primary:hover:not(:disabled) {'],
+    ]
+    for (const [file, base, hover] of primaries) {
+      const src = sources[file] ?? ''
+      const at = `${file} ${base}`
+      expect(cssRule(src, base).includes('background: var(--primary);'), at).toBe(true)
+      expect(cssRule(src, base).includes('color: var(--primary-ink);'), at).toBe(true)
+      expect(cssRule(src, hover).includes('background: var(--primary-hover);'), at).toBe(true)
+    }
+  })
+})
+
+describe('界面件次要按钮:同底 + line-control 描边,hover 升 line-action', () => {
+  it('顶栏「← IP」「助手」「收起桌宠」:描边不再被基形压掉', () => {
+    const topbar = readOwn()['components/editor/CanvasTopbar.vue'] ?? ''
+    expect(buttonBaseRulesKillingBorder(topbar)).toEqual([])
+    expect(cssRule(topbar, '\n.ghost {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    expect(cssRule(topbar, '\n.ghost:hover {').includes('border-color: var(--line-action);')).toBe(true)
+  })
+
+  it('告警条「重试」「返回列表」:描边不再被基形压掉', () => {
+    const alerts = readOwn()['components/editor/EditorAlerts.vue'] ?? ''
+    expect(buttonBaseRulesKillingBorder(alerts)).toEqual([])
+    expect(cssRule(alerts, '\n.ghost {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    expect(cssRule(alerts, '\n.ghost:hover {').includes('border-color: var(--line-action);')).toBe(true)
+  })
+
+  it('告警条危险钮「以我的版本覆盖」:danger 描边救活(编排裁决 #14)', () => {
+    const alerts = readOwn()['components/editor/EditorAlerts.vue'] ?? ''
+    expect(buttonBaseRulesKillingBorder(alerts)).toEqual([])
+    expect(cssRule(alerts, '\n.danger {').includes('border: 1px solid rgba(var(--danger-rgb), 0.5);')).toBe(true)
+  })
+
+  it('助手面板「新建」「删除」「拒绝」与头部「关闭」:次要钮描边是活的', () => {
+    const panel = readOwn()['components/AssistantPanel.vue'] ?? ''
+    expect(buttonBaseRulesKillingBorder(panel)).toEqual([])
+    expect(cssRule(panel, '\n.ghost {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    expect(cssRule(panel, '\n.ghost:hover:not(:disabled) {').includes('border-color: var(--line-action);')).toBe(true)
+    // 关闭钮是面板头部按钮,与 ghost 同款(此前无描边)。
+    expect(cssRule(panel, '\n.close {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    expect(cssRule(panel, '\n.close:hover {').includes('border-color: var(--line-action);')).toBe(true)
+  })
+
+  it('基形不再统一压 border:主操作与顶栏画布名各自声明 border: none,不露浏览器默认边框', () => {
+    const sources = readOwn()
+    const borderless: Array<[file: string, selector: string]> = [
+      ['components/editor/CanvasTopbar.vue', '\n.primary {'],
+      ['components/editor/CanvasTopbar.vue', '\n.title {'],
+      ['components/editor/EditorAlerts.vue', '\n.primary {'],
+      ['components/AssistantPanel.vue', '\n.primary {'],
+    ]
+    for (const [file, selector] of borderless) {
+      expect(cssRule(sources[file] ?? '', selector).includes('border: none;'), `${file} ${selector}`).toBe(true)
+    }
   })
 })

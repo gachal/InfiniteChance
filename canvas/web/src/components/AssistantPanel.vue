@@ -720,11 +720,15 @@ async function send(): Promise<void> {
   gap: var(--sp-sm);
 }
 
+/* 按钮基形只管形态、不管描边:scoped 编译后 `X button[data-v]` 比
+   `.ghost[data-v]` 多一位元素权重,基形若写 border: none 会恒胜次要按钮的
+   描边(95 号票前「新建 / 删除 / 拒绝」的描边就是这么被压没的)。描边归
+   各变体自己声明:.ghost 与 .close 有 1px line-control,主操作与发送键经
+   .primary 无描边。 */
 .panel-head button,
 .session-row button,
 .card-actions button,
 .composer .send {
-  border: none;
   border-radius: var(--r-md);
   padding: 7px 12px;
   font-size: var(--fs-label);
@@ -738,12 +742,15 @@ async function send(): Promise<void> {
   cursor: not-allowed;
 }
 
+/* 关闭钮 = 面板头部次要按钮(95 号票):与 .ghost 同款。 */
 .close {
   background: transparent;
+  border: 1px solid var(--line-control);
   color: var(--text-secondary);
 }
 
 .close:hover {
+  border-color: var(--line-action);
   background: var(--wash-soft);
   color: var(--text-primary);
 }
@@ -966,6 +973,7 @@ select:focus {
 .primary {
   background: var(--primary);
   color: var(--primary-ink);
+  border: none;
   font-weight: 700;
 }
 

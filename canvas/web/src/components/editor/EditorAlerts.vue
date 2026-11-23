@@ -172,9 +172,12 @@ const emit = defineEmits<{
   white-space: nowrap;
 }
 
+/* 按钮基形只管形态、不管描边:scoped 编译后 `X button[data-v]` 比
+   `.ghost[data-v]` / `.danger[data-v]` 多一位元素权重,基形若写 border: none
+   会恒胜它们的描边(95 号票前「重试 / 返回列表」与「以我的版本覆盖」的描边
+   就是这么被压没的)。描边归各变体自己声明,主操作 .primary 自带无描边。 */
 .conflict-actions button,
 .load-error button {
-  border: none;
   border-radius: var(--r-md);
   padding: 7px 14px;
   font-size: var(--fs-body);
@@ -201,6 +204,7 @@ const emit = defineEmits<{
 .primary {
   background: var(--primary);
   color: var(--primary-ink);
+  border: none;
   font-weight: 700;
 }
 
