@@ -5566,9 +5566,11 @@ function backToList(): void {
            不 Teleport、与 <VueFlow> 同级:画布不卸载、尺寸不变(藏成 display: none
            会让视口 helper 失效,回画布后 fitView / 定位都不生效),来回切换视口
            原样留着。点卡片 = 回画布 + 定位(生成记录「定位」同一个 locateNode);
-           空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。 -->
+           空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。
+           加载完成才渲染:listView 照常置位,但覆盖层在编辑层档、盖得住加载
+           遮罩 —— 加载途中切到「列表」会拿还没到的空节点数组闪一下空态。 -->
       <CanvasListView
-        v-if="listView"
+        v-if="listView && !loading"
         :nodes="listNodes"
         :task-status-of="listTaskStatusOf"
         @select="selectFromList"

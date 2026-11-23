@@ -142,9 +142,9 @@ describe('顶栏「画布 / 列表」分段接视图状态(97 号票)', () => {
 })
 
 describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单实例、顶栏保留)', () => {
-  it('<CanvasListView v-if="listView"> 挂在 .canvas-wrap 内、</VueFlow> 之后(与 <VueFlow> 同级),只挂一次', () => {
+  it('<CanvasListView v-if="listView && !loading"> 挂在 .canvas-wrap 内、</VueFlow> 之后(与 <VueFlow> 同级),只挂一次', () => {
     const tag = openTag('CanvasListView')
-    expect(tag).toContain('v-if="listView"')
+    expect(tag).toContain('v-if="listView && !loading"')
     const at = markup.indexOf('<CanvasListView')
     expect(markup.indexOf('class="canvas-wrap"')).toBeLessThan(at)
     expect(at).toBeGreaterThan(markup.lastIndexOf('</VueFlow>'))
@@ -159,6 +159,14 @@ describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单�
     const start = style.indexOf('\n.canvas-wrap {')
     expect(style.slice(start, style.indexOf('}', start))).toContain('position: relative;')
     expect(listViewSource).toContain('z-index: var(--z-editor-layer)')
+  })
+
+  it('加载完成才渲染:加载途中切到「列表」,listView 照常置位但覆盖层不出', () => {
+    // 实拍登记:覆盖层在编辑层档(z 90),加载遮罩在 z 5 —— 加载途中它盖住
+    // 遮罩,拿还没到的空节点数组画出一闪而过的「画布上还没有节点」。
+    expect(conditionOf(openTag('CanvasListView'))).toBe('listView && !loading')
+    // 「照常置位」= 切视图不碰加载态;加载结束后覆盖层自己出现,不需要再点一次。
+    expect(fnSource('setListView')).not.toMatch(/\bloading\b/)
   })
 
   it('组件声明的每个 prop 与 emit 都有对应绑定,不多不少', () => {
