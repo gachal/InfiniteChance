@@ -60,4 +60,13 @@ describe('主操作面 = 白底墨字(95 号票:--primary 一族由 style.css �
       expect(ruleCount(style, PRIMARY_HOVER)).toBe(1)
     })
   })
+
+  it('Agent 节点「生成」键:只换色不改形,仍无悬停规则', () => {
+    const style = styleOf('./nodes/AgentNode.vue')
+    const rule = cssRule(style, '.generate')
+    expect(rule.includes('background: var(--primary)')).toBe(true)
+    expect(rule.includes('color: var(--primary-ink)')).toBe(true)
+    expect(rule.includes('--accent')).toBe(false)
+    expect(ruleCount(style, '.generate:hover')).toBe(0)
+  })
 })

@@ -906,7 +906,7 @@ textarea {
 }
 
 textarea:focus {
-  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline: 2px solid rgba(255, 255, 255, 0.6);
   outline-offset: 1px;
 }
 
@@ -921,17 +921,19 @@ textarea:focus {
   display: flex;
 }
 
+/* chip 一族归白系(95 号票):常规底 wash-fill + line-action 描边 + 次级字,
+   目标标签再亮一档。目标类型的专属色(image/video/char)是功能色,照旧。 */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  background: rgba(var(--accent-rgb), 0.14);
-  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  background: var(--wash-fill);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-pill);
   padding: 2px 4px 2px 8px;
   font-size: var(--fs-micro);
-  color: var(--indigo-soft);
+  color: var(--text-secondary);
 }
 
 .chip-target {
@@ -939,8 +941,8 @@ textarea:focus {
   border-radius: var(--r-pill);
   padding: 0 6px;
   font-size: var(--fs-micro);
-  background: rgba(var(--accent-rgb), 0.2);
-  color: var(--accent-soft);
+  background: var(--wash-active);
+  color: var(--text-primary);
 }
 
 .chip-target[data-target='image'] {
@@ -999,16 +1001,18 @@ textarea:focus {
    (91/92 号票评审:.tool-timeline 族与 AssistantPanel 逐字拷贝归一,
    89 号票「One card style」同款收编),组件只引用共享类。 */
 
+/* 带缩略图的附件 chip 保留 8px(95 号票裁决 #15):拍成胶囊会把里面的方图
+   衬得很怪;文字 chip 才走胶囊。 */
 .media-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  background: rgba(var(--accent-rgb), 0.12);
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  background: var(--wash-fill);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-md);
   padding: 2px;
   font-size: var(--fs-micro);
-  color: var(--indigo-soft);
+  color: var(--text-secondary);
 }
 
 .media-chip[data-state='uploading'] {
@@ -1042,8 +1046,8 @@ textarea:focus {
   height: 14px;
   padding: 0 3px;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--fs-micro);
   font-weight: 600;
   line-height: 14px;
@@ -1069,14 +1073,16 @@ textarea:focus {
 }
 
 .tool:hover {
-  border-color: rgba(var(--accent-rgb), 0.5);
-  color: var(--indigo-soft);
+  border-color: var(--line-action);
+  color: var(--text-secondary);
 }
 
+/* 开启态归白系(95 号票):这是三颗浮层开关钮的「已展开」,不是「正在
+   执行工具」—— 那个运行标记是时间线里的琥珀点,别把它改回工作灯蓝。 */
 .tool.on {
-  border-color: rgba(var(--accent-rgb), 0.7);
-  color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-action);
+  color: var(--text-primary);
+  background: var(--wash-active);
 }
 
 .tool:disabled {
@@ -1115,7 +1121,7 @@ textarea:focus {
 }
 
 .input-row textarea:focus {
-  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline: 2px solid rgba(255, 255, 255, 0.6);
   outline-offset: 1px;
 }
 
@@ -1158,14 +1164,14 @@ textarea:focus {
 }
 
 .generate {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 
-/* 投递是次级动作:wash 填充 + accent 文字区分,主蓝实心留给生成。 */
+/* 投递是次级动作:wash 填充 + 主文字白区分,主操作白实心留给生成(95 号票)。 */
 .deliver {
   background: var(--wash-soft);
-  color: var(--accent);
+  color: var(--text-primary);
 }
 
 .rounds,
@@ -1175,14 +1181,16 @@ textarea:focus {
   color: var(--text-muted);
 }
 
-/* 技能浮层:盖在输入行上方,即梦式斜杠命令。 */
+/* 技能浮层:盖在输入行上方,即梦式斜杠命令。外缘走白系 line-action
+   (95 号票:浮层壳一律有白系外缘,原 accent 0.45;同一 class 另作
+   @ 引用浮层与角色浮层的壳,改一处全到)。 */
 .skill-overlay {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(100% + 6px);
   background: rgba(var(--surface-panel-rgb), 0.98);
-  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-dialog-strong);
   padding: 6px;
@@ -1206,8 +1214,8 @@ textarea:focus {
 }
 
 .overlay-filter button.on {
-  border-color: rgba(var(--accent-rgb), 0.6);
-  color: var(--accent);
+  border-color: var(--line-action);
+  color: var(--text-primary);
 }
 
 .skill-list {
@@ -1229,7 +1237,7 @@ textarea:focus {
 }
 
 .skill-list li.on {
-  background: rgba(var(--accent-rgb), 0.16);
+  background: var(--wash-active);
 }
 
 .skill-list li.empty {
@@ -1259,8 +1267,8 @@ textarea:focus {
   border-radius: var(--r-pill);
   padding: 0 6px;
   font-size: var(--fs-micro);
-  background: rgba(var(--accent-rgb), 0.2);
-  color: var(--accent-soft);
+  background: var(--wash-active);
+  color: var(--text-primary);
 }
 
 .skill-list .badge[data-target='image'] {
