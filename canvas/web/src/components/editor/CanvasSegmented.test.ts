@@ -28,10 +28,10 @@ function styleBlock(src: string): string {
 }
 
 /** 样式里的硬编码色值:hex、rgb()/hsl() 字面量、色名。transparent 是「不填」
- * 的关键字而非色值,不计。 */
+ * 的关键字而非色值,不计;white-space 这类属性名里的 white 不是色名。 */
 function hardcodedColors(css: string): string[] {
   const pattern =
-    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*(?!var\()[^)]*\)|\b(?:white|black|red|green|blue|gr[ae]y|yellow|orange|purple|pink|cyan|magenta)\b/gi
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*(?!var\()[^)]*\)|(?<![\w-])(?:white|black|red|green|blue|gr[ae]y|yellow|orange|purple|pink|cyan|magenta)(?![\w-])/gi
   return [...css.matchAll(pattern)].map((m) => m[0])
 }
 
