@@ -597,9 +597,12 @@ onMounted(refresh)
   gap: 6px;
 }
 
+/* 动作区基形只管形态、不管描边:scoped 编译后 `.actions a[data-v]` 比
+   `.download[data-v]` 多一位元素权重,基形若写 border: none 会恒胜下载链接
+   自己的描边(95 号票前它就是这么被压没的)。描边归各变体自己声明:
+   .download 有 1px line-control,.insert 是着色实心钮、无描边。 */
 .actions button,
 .actions a {
-  border: none;
   border-radius: var(--r-md);
   padding: 5px 12px;
   font-size: var(--fs-label);
@@ -611,6 +614,7 @@ onMounted(refresh)
 .insert {
   background: var(--wash-fill);
   color: var(--text-primary);
+  border: none;
   font-weight: 600;
 }
 
