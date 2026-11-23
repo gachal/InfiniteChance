@@ -88,6 +88,20 @@ describe('次要按钮 = 同底 + 控件描边的 8px 方块,悬停升档(95 号
   })
 })
 
+describe('编辑层顶栏「返回」钮:悬停描边压过同栏的类型色钮(95 号票)', () => {
+  // 同栏其它钮悬停走各自编辑层的类型色 0.6。返回钮换白后只升 --line-action
+  // (0.28)就比它们淡——层级与换色前(工作灯蓝 0.7)相反,所以升到选中档。
+  it.each([
+    ['./StoryboardEditorLayer.vue'],
+    ['./PrevizEditorLayer.vue'],
+    ['./ScriptEditorLayer.vue'],
+    ['./NameEditorLayer.vue'],
+  ])('%s:.bar .back:hover 升 --line-selected', (path) => {
+    const rule = cssRule(styleOf(path), '.bar .back:hover')
+    expect(rule.includes('border-color: var(--line-selected);')).toBe(true)
+  })
+})
+
 describe('工作灯蓝只留给运行态(95 号票)', () => {
   const style = styleOf('./nodes/AnalysisNode.vue')
 

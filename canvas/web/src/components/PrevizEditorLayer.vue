@@ -489,8 +489,10 @@ onBeforeUnmount(() => {
   border-color: rgba(var(--pink-rgb), 0.6);
 }
 
+/* 返回钮是这一层的出口:悬停取选中档,压过同栏类型色钮的 0.6——取
+   --line-action(0.28)会比它们淡,层级就反了。 */
 .bar .back:hover {
-  border-color: var(--line-action);
+  border-color: var(--line-selected);
 }
 
 .bar .ghost:disabled {
