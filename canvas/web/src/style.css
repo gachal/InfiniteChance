@@ -11,8 +11,8 @@
     -apple-system,
     sans-serif;
 
-  /* ==== 设计 Token(58 号票地基;86 号票氛围层增补)====
-     同名 token 是对应色值/档位的唯一事实源。阶段二起描边收敛为三档、
+  /* ==== 设计 Token(58 号票地基;86 号票氛围层增补;95 号票换中性炭黑)====
+     同名 token 是对应色值/档位的唯一事实源。阶段二起描边收敛为档位、
      底纹收敛为四档(DESIGN.md「描边即轮廓规则」);
      rgb 三元组 token 供 rgba(var(--x-rgb), α) 派生透明度用。 */
 
@@ -24,35 +24,40 @@
   --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
     monospace;
 
-  /* 深夜三层底(只作页面底,不作面板) */
-  --bg-deep: #090c14;
-  --bg-deep-rgb: 9, 12, 20;
-  --bg-navy: #0d1524;
-  --bg-navy-rgb: 13, 21, 36;
-  --bg-glow: #14284b;
-  --bg-glow-rgb: 20, 40, 75;
+  /* 底三层(只作页面底 / 浮面底 / 编辑层底,不直接当面板)。95 号票起是
+     中性炭黑:蓝调只来自这四个底色与下面的文字灰,换值即去蓝。
+     --bg-navy 沿用旧名,值已是浮面灰——改名要动全站引用,不值当。 */
+  --bg-deep: #0f0f0f;
+  --bg-deep-rgb: 15, 15, 15;
+  --bg-navy: #1d1d1d;
   /* 全屏编辑层的工作台底(比面板更沉一级,灯只照内容区) */
-  --bg-layer: #10162a;
+  --bg-layer: #141414;
 
-  /* 玻璃面板 */
-  --surface-card-rgb: 20, 26, 43;
-  --surface-panel-rgb: 13, 21, 36;
+  /* 玻璃面板。95 号票起浮面(panel)比节点卡(card)亮——全图最亮的一层底,
+     此前浮面比卡面暗,层级是反的。 */
+  --surface-card-rgb: 23, 23, 23;
+  --surface-panel-rgb: 29, 29, 29;
   /* 提亮面:hover 反馈与浮起小件(控件 hover、chip 删除钮、灯箱按钮) */
-  --surface-raised-rgb: 28, 40, 68;
+  --surface-raised-rgb: 34, 34, 34;
 
-  /* 文字字阶 */
-  --text-primary: #e8eaf2;
-  --text-bright: #cdd7ee;
-  --text-secondary: #aab1c5;
-  --text-muted: #8b91a7;
-  --text-muted-rgb: 139, 145, 167;
-  --text-faint: #6f7690;
+  /* 文字灰阶。95 号票起 --text-primary 是纯白——纯白只用于文字、主操作面、
+     选中描边、焦点环,不作大面积底色。--text-bright 名字写着「更亮」,实际比
+     --text-primary 略暗:历史名不改,别照字面取用。 */
+  --text-primary: #ffffff;
+  --text-bright: #f0f0f0;
+  --text-secondary: #a0a0a0;
+  --text-muted: #8a8a8a;
+  --text-muted-rgb: 138, 138, 138;
+  --text-faint: #7d7d7d;
 
-  /* 字号阶梯(深夜小字规则:界面文字 11–15px,15px 封顶) */
+  /* 字号阶梯(深夜小字规则:界面文字 11–15px,15px 封顶)。问候两档是唯一
+     例外,只给助手面板新会话首屏(大标题 / 「Hi,{用户名}!」),别处不许取用。 */
   --fs-micro: 11px;
   --fs-label: 12px;
   --fs-body: 13px;
   --fs-title: 15px;
+  --fs-greeting: 26px;
+  --fs-greeting-hi: 14px;
 
   /* 间距阶梯(DESIGN.md spacing 五档) */
   --sp-xs: 4px;
@@ -86,17 +91,20 @@
 
   /* 细噪贴片(86 号票,skill 的 grain 配方):全站唯一 effect——静态
      SVG feTurbulence 白噪(3.5% alpha 已烘进贴片),加载即成、永不动画,
-     reduced-motion 无关。body 底与品牌面 ground 复用同一贴片。 */
+     reduced-motion 无关。95 号票起画布与应用 body 不再贴噪,只留给两支
+     品牌 band(IP 列表 masthead、IP 详情 ip-head)。 */
   --noise-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 
-  /* 工作灯蓝:唯一的全局交互色 */
+  /* 工作灯蓝(95 号票):只在干活时亮——节点卡运行态描边与呼吸胶囊、顶栏在途
+     任务数、生成记录里排队/运行中的状态字。名字是旧票留下的(当时是唯一的
+     全局交互色);现在其余交互一律白系,不许再借用。 */
   --accent: #7aa2f7;
   --accent-rgb: 122, 162, 247;
-  --accent-ink: #10152a;
-  --accent-soft: #9fb4f9;
-  /* 安静信息蓝灰:价格预估、保存态、中性容器动作——是信息,不是警报 */
-  --estimate-ink: #9fb3d9;
-  --estimate-ink-rgb: 159, 179, 217;
+  /* 主操作面:白底墨字,只给主按钮(发送 / 生成 / 保存 / 批准应用 等);
+     --primary-hover 是它的悬停档(免得 #e2e2e2 散成十来个字面量)。 */
+  --primary: #ffffff;
+  --primary-ink: #111214;
+  --primary-hover: #e2e2e2;
 
   /* 信号色与节点类型色板(描边身份 0.4–0.45 透明度) */
   --success: #4ade80;
@@ -107,8 +115,6 @@
   --amber-rgb: 250, 204, 21;
   --sky: #38bdf8;
   --sky-rgb: 56, 189, 248;
-  --indigo-soft: #a5b4fc;
-  --indigo-soft-rgb: 165, 180, 252;
   --violet: #a78bfa;
   --violet-rgb: 167, 139, 250;
   --pink: #f472b6;
@@ -137,6 +143,8 @@
   --line-section: rgba(255, 255, 255, 0.08);
   --line-control: rgba(255, 255, 255, 0.14);
   --line-action: rgba(255, 255, 255, 0.28);
+  --line-selected: rgba(255, 255, 255, 0.72);
+  --halo-selected: rgba(255, 255, 255, 0.18);
 
   /* 白系底纹四档(同值不同语义:面不是线)——极淡衬底 / 次级面 /
      常规控件底 / 激活-选中底 */
@@ -243,15 +251,10 @@
 body {
   margin: 0;
   min-height: 100vh;
-  /* 86 号票氛围层:主光仍在右上(glow 不挪窝),新增左下 accent 微光
-     (skill corner-glow 配方)与整幅细噪(--noise-tile,最上层贴片);
-     噪是全站唯一 effect,静态、永不动画。 */
+  /* 纯平底(95 号票):86 号票的径向天光、左下微光与整幅细噪一并退役——
+     中性炭黑要平;画布点阵另由 .vue-flow__background 画,细噪贴片
+     (--noise-tile)只留给两支品牌 band。 */
   background-color: var(--bg-deep);
-  background-image: var(--noise-tile),
-    radial-gradient(1100px 720px at 82% -8%, rgba(var(--bg-glow-rgb), 0.6) 0%, transparent 62%),
-    radial-gradient(920px 640px at -8% 106%, rgba(var(--accent-rgb), 0.06) 0%, transparent 58%),
-    radial-gradient(1500px 950px at 50% 42%, var(--bg-navy) 0%, var(--bg-deep) 78%);
-  background-attachment: fixed;
   color: var(--text-primary);
 }
 
@@ -543,7 +546,7 @@ body {
 .tool-step-name {
   flex-shrink: 0;
   font-weight: 600;
-  color: var(--indigo-soft);
+  color: var(--text-secondary);
 }
 
 .tool-step-hint {
