@@ -3,7 +3,7 @@
 // 接上」:右键菜单的外部锚点入口、工具岛与视图胶囊条挂进画布区且事件名与视图
 // 处理函数逐一对应、缩放与小地图的接线、撤除件的零残留。组件内部结构与纯函数
 // 行为面各在 ToolRail.test.ts / ViewDock.test.ts / viewDock.test.ts。
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -289,5 +289,40 @@ describe('右键菜单的外部锚点(96 号票)', () => {
     const dispatch = fnSource('onContextMenuSelect')
     expect(dispatch).toMatch(/addNode\(c\.nodeType, c\.dataPatch, [^\n]*\banchored\b[^\n]*: undefined\)/)
     expect(dispatch).not.toContain('contextMenu.value!')
+  })
+})
+
+/** canvas/web/src 下的全部源文件(测试文件不在其列:钉子里本来就要写到这些词)。 */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`
+    if (entry.isDirectory()) {
+      return sourceFiles(path)
+    }
+    return /\.(?:vue|ts|css)$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [path] : []
+  })
+}
+const srcFiles = sourceFiles(fileURLToPath(new URL('../', import.meta.url)))
+
+/** src 里仍含某个词的文件清单(空数组 = 清零)。 */
+function filesWith(needle: string): string[] {
+  return srcFiles.filter((file) => readFileSync(file, 'utf8').includes(needle))
+}
+
+describe('右下缩放控件与交互锁退役(96 号票)', () => {
+  it('canvas/web/src 里不再有 <Controls 与 @vue-flow/controls', () => {
+    // 范围是整个 src 而不只视图:import、<Controls> 标签、style.css 的样式导入
+    // 与 .vue-flow__controls 覆写,漏掉任何一处都算残留。
+    expect(srcFiles.length).toBeGreaterThan(50)
+    expect(filesWith('<Controls')).toEqual([])
+    expect(filesWith('@vue-flow/controls')).toEqual([])
+    expect(filesWith('vue-flow__controls')).toEqual([])
+  })
+
+  it('package.json 不再声明 @vue-flow/controls', () => {
+    // 包清单在包根(本文件在 src/views/ 下,上两级)。
+    const pkg = JSON.parse(read('../../package.json')) as Record<string, Record<string, string>>
+    expect(pkg.dependencies).not.toHaveProperty('@vue-flow/controls')
+    expect(pkg.devDependencies).not.toHaveProperty('@vue-flow/controls')
   })
 })

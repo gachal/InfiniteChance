@@ -14,13 +14,12 @@ const packageJson = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../package.json', import.meta.url)), 'utf8'),
 ) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
 
-/** 96 号票开工前 canvas/web 的全部依赖。日后的票若正当新增依赖,把名字
+/** 96 号票落地后 canvas/web 的全部依赖。日后的票若正当新增依赖,把名字
  * 加进这张清单;图标库、挂载测试库不在其列。 */
 const KNOWN_DEPENDENCIES = [
   '@infinitechance/api',
   '@infinitechance/ui',
   '@vue-flow/background',
-  '@vue-flow/controls',
   '@vue-flow/core',
   '@vue-flow/minimap',
   'three',
@@ -94,8 +93,8 @@ describe('CanvasIcons 内联图标集(96 号票)', () => {
   it('零 npm 依赖:package.json 的依赖仍在既有清单内(没有混进图标库)', () => {
     const deps = { ...packageJson.dependencies, ...packageJson.devDependencies }
     expect(Object.keys(deps).length).toBeGreaterThan(0)
-    // 钉「子集」而不是「全等」:后续切片撤除 <Controls> 会删 @vue-flow/controls,
-    // 那不该把本钉打红;真正要挡的是「多出来」。
+    // 钉「子集」而不是「全等」:真正要挡的是「多出来」;依赖退役不该把本钉
+    // 打红(96 号票撤右下缩放控件时删过一枚,清单随之收短)。
     for (const name of Object.keys(deps)) {
       expect(KNOWN_DEPENDENCIES, `新增依赖 ${name}`).toContain(name)
     }

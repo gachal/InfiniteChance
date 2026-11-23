@@ -7,7 +7,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Background } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import { VueFlow, useVueFlow, type Connection, type Edge, type GraphNode, type NodeChange } from '@vue-flow/core'
 
@@ -5192,14 +5191,13 @@ function backToList(): void {
         @nodes-change="onFlowNodesChange"
       >
         <Background :gap="24" />
-        <!-- 缩放/回正控件与小地图(38 号票评审:画布变大后回全景不再只能
-             靠刷新或记录面板定位)。深色主题在全局 style.css 覆写。 -->
-        <Controls position="bottom-right" />
-        <!-- 96 号票:小地图默认收起,开关在视图胶囊条;开着时浮在胶囊条正上方
-             (小地图本体是 38 号票评审引入:画布变大后回全景不再只能靠刷新或
-             记录面板定位)。<MiniMap> 不透传 style / class(inheritAttrs: false,
-             只把 position 与 class 交给内层面板),偏移经外层定位壳给:左缘与
-             胶囊条齐平,底缘 = 胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。 -->
+        <!-- 96 号票:小地图默认收起,开关在视图胶囊条;开着时浮在胶囊条正上方。
+             小地图本体是 38 号票评审引入(画布变大后回全景不再只能靠刷新或
+             记录面板定位),深色主题在全局 style.css 覆写;同处右下角的缩放
+             控件与交互锁 96 号票退役,放大 / 缩小 / 回全景并入视图胶囊条。
+             <MiniMap> 不透传 style / class(inheritAttrs: false,只把 position 与
+             class 交给内层面板),偏移经外层定位壳给:左缘与胶囊条齐平,底缘 =
+             胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。 -->
         <div
           v-if="minimapOpen"
           class="canvas-minimap"

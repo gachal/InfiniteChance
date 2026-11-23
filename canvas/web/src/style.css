@@ -1,4 +1,3 @@
-@import '@vue-flow/controls/dist/style.css';
 @import '@vue-flow/minimap/dist/style.css';
 
 :root {
@@ -582,28 +581,9 @@ body {
   border-style: dashed;
 }
 
-/* ---- vue-flow 控件与小地图(38 号票评审):深色主题化 ---- */
-
-.vue-flow__controls {
-  border: 1px solid var(--line-control);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-control);
-}
-
-.vue-flow__controls-button {
-  background: rgba(var(--surface-panel-rgb), 0.92);
-  border-bottom: 1px solid var(--line-section);
-  fill: var(--text-secondary);
-}
-
-.vue-flow__controls-button:hover {
-  background: rgba(var(--surface-raised-rgb), 0.95);
-}
-
-.vue-flow__controls-button svg {
-  fill: currentColor;
-}
+/* ---- vue-flow 小地图(38 号票评审):深色主题化。96 号票起小地图默认收起、
+   开关在视图胶囊条,开着时浮在胶囊条正上方(定位在 CanvasEditorView 的定位壳);
+   同节此前的缩放控件覆写随右下角控件退役一并撤除 ---- */
 
 .vue-flow__minimap {
   border: 1px solid var(--line-control);
