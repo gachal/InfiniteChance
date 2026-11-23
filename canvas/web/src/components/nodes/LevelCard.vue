@@ -341,8 +341,8 @@ function onUploadChange(event: Event): void {
 
 <style scoped>
 /* 89 号票起卡面骨架走 style.css 节点共享骨架段;标题是输入框,
-   单色化后落标准字阶,焦点反馈归工作灯蓝(警报红从此只留给
-   真正的告警语义,不再兼作关卡卡身份)。 */
+   单色化后落标准字阶,焦点反馈归白系(95 号票;原工作灯蓝。警报红从此
+   只留给真正的告警语义,不再兼作关卡卡身份)。 */
 .node {
   width: 340px;
 }
@@ -371,7 +371,7 @@ function onUploadChange(event: Event): void {
 .level-name:focus {
   outline: none;
   background: var(--wash-soft);
-  border-bottom-color: rgba(var(--accent-rgb), 0.85);
+  border-bottom-color: var(--line-selected);
   color: inherit;
 }
 
@@ -436,7 +436,7 @@ function onUploadChange(event: Event): void {
   color: var(--danger);
 }
 
-/* 89 号票:节点选中态统一由全局 accent halo 承担,
+/* 89 号票:节点选中态统一由全局承担(95 号票起白描边 + 白晕),
    原 thumb/slot 逐格 outline 已并入移除。 */
 .placeholder {
   display: grid;
@@ -500,7 +500,7 @@ function onUploadChange(event: Event): void {
 
 .field-input:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
 }
 
 .field-input.detail {
@@ -544,7 +544,7 @@ function onUploadChange(event: Event): void {
 
 .beat-text:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
 }
 
 .beat-actions {

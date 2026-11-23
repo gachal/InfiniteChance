@@ -127,8 +127,8 @@ watch(
 </template>
 
 <style scoped>
-/* 89 号票起卡面骨架/标题走 style.css 节点共享骨架段;选中态由全局
-   accent halo 承担(原 media-frame outline 已并入移除)。 */
+/* 89 号票起卡面骨架/标题走 style.css 节点共享骨架段;选中态由全局承担
+   (95 号票起白描边 + 白晕;原 media-frame outline 已并入移除)。 */
 .node {
   width: 340px;
   cursor: pointer;
@@ -191,17 +191,18 @@ watch(
   color: var(--danger);
 }
 
+/* 入口钮归白系(95 号票):可点击件描边 line-action + wash 底 + 主文字白。 */
 .drop {
   width: 100%;
   margin-top: 8px;
-  border: 1px solid rgba(var(--accent-rgb), 0.55);
+  border: 1px solid var(--line-action);
   border-radius: var(--r-md);
   padding: 7px 0;
   font-size: var(--fs-label);
   font-weight: 600;
   cursor: pointer;
-  background: rgba(var(--accent-rgb), 0.12);
-  color: var(--accent);
+  background: var(--wash-fill);
+  color: var(--text-primary);
 }
 
 .drop:disabled {
