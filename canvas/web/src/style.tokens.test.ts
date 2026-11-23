@@ -180,13 +180,26 @@ describe('氛围层', () => {
   })
 })
 
+describe('白色只许在 :root 出现字面量(95/97 号票评审修复)', () => {
+  // 95 号票换白时,全局焦点环与发送键悬停光晕落成了 :root 之外的白字面量——
+  // 两个都没有现成档位(线档最高 0.72,光晕是完整阴影),各给一个语义 token。
+  it('--focus-ring 是纯白,--glow-primary 是主按钮悬停的 12px 白光晕', () => {
+    expect(
+      tokenTable(['--focus-ring', '--glow-primary']),
+    ).toEqual({
+      '--focus-ring': '#ffffff',
+      '--glow-primary': '0 0 12px rgba(255, 255, 255, 0.35)',
+    })
+  })
+})
+
 describe('全局规则', () => {
-  it(':focus-visible 焦点环是 2px 白、offset 2px', () => {
+  it(':focus-visible 焦点环是 2px --focus-ring(白)、offset 2px', () => {
     const focus = stripComments(cssRule(styleSource, ':focus-visible')).replace(
       /\s+/g,
       ' ',
     )
-    expect(focus).toContain('outline: 2px solid #fff;')
+    expect(focus).toContain('outline: 2px solid var(--focus-ring);')
     expect(focus).toContain('outline-offset: 2px;')
   })
 

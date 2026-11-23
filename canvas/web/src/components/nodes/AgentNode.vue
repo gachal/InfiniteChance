@@ -893,6 +893,8 @@ function onDeliver(): void {
   width: 380px;
 }
 
+/* 提示词草稿与下面对话输入都是去描边的填充输入件:焦点走全局 :focus-visible
+   白环(DESIGN.md「组件不再自写 focus 样式」),这里不另调一支焦点环。 */
 textarea {
   width: 100%;
   resize: vertical;
@@ -903,11 +905,6 @@ textarea {
   color: inherit;
   font: inherit;
   line-height: 1.5;
-}
-
-textarea:focus {
-  outline: 2px solid rgba(255, 255, 255, 0.6);
-  outline-offset: 1px;
 }
 
 .chat {
@@ -1118,11 +1115,6 @@ textarea:focus {
   color: inherit;
   font-size: var(--fs-label);
   line-height: 1.5;
-}
-
-.input-row textarea:focus {
-  outline: 2px solid rgba(255, 255, 255, 0.6);
-  outline-offset: 1px;
 }
 
 .action-row {

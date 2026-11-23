@@ -1689,12 +1689,12 @@ textarea::placeholder {
     transform var(--dur-fast) var(--ease);
 }
 
-/* skill 微动效数字:hover 上步 1px、按下回沉 0.985;
-   只在真指针环境生效,触屏不表演(89 号票微动效保留)。 */
+/* skill 微动效数字:hover 上步 1px、按下回沉 0.985,悬停带主按钮光晕
+   (--glow-primary);只在真指针环境生效,触屏不表演(89 号票微动效保留)。 */
 @media (hover: hover) and (pointer: fine) {
   .send:hover:not(:disabled) {
     background: var(--primary-hover);
-    box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+    box-shadow: var(--glow-primary);
     transform: translateY(-1px);
   }
 }

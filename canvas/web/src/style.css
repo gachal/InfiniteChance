@@ -104,6 +104,9 @@
   --primary: #ffffff;
   --primary-ink: #111214;
   --primary-hover: #e2e2e2;
+  /* 主按钮悬停光晕(目前只有生成对话框发送键用)。白字面量只许出现在这个
+     块里:正文一律引用 token,不在组件里再写白色。 */
+  --glow-primary: 0 0 12px rgba(255, 255, 255, 0.35);
 
   /* 信号色与节点类型色板(描边身份 0.4–0.45 透明度) */
   --success: #4ade80;
@@ -146,6 +149,9 @@
   --line-action: rgba(255, 255, 255, 0.28);
   --line-selected: rgba(255, 255, 255, 0.72);
   --halo-selected: rgba(255, 255, 255, 0.18);
+  /* 键盘焦点环:全局 :focus-visible 的 2px 环。线档最高只到 0.72,焦点环要
+     实白才醒目,所以单列一支(压在白底主按钮上时靠 offset 露出的底色隔开)。 */
+  --focus-ring: #ffffff;
 
   /* 白系底纹四档(同值不同语义:面不是线)——极淡衬底 / 次级面 /
      常规控件底 / 激活-选中底 */
@@ -479,10 +485,11 @@ body {
 }
 
 /* 连接态:原点与合法目标描边高亮,非法目标置灰(不可作为连线终点)。
-   原点取白系选中档(95 号票:连线起点不再是蓝),外晕比节点选中态略重。 */
+   原点取白系选中档(95 号票:连线起点不再是蓝)——描边与外晕同节点选中态
+   取同一对 token,起点由连接预览线指认。 */
 .vue-flow__node .node.connect-origin {
   border-color: var(--line-selected);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 0 0 2px var(--halo-selected);
 }
 
 .vue-flow__node .node.connect-valid {
@@ -563,11 +570,11 @@ body {
 
 
 /* ---- 键盘可达性(38 号票评审) ----
-   全局 focus-visible:焦点指示只在键盘导航时出现,统一用白(95 号票:工作灯蓝
-   降为运行态专用,焦点环不再借它),不依赖各组件自带的 focus 样式。
+   全局 focus-visible:焦点指示只在键盘导航时出现,统一走 --focus-ring(95 号票:
+   工作灯蓝降为运行态专用,焦点环不再借它),不依赖各组件自带的 focus 样式。
    白环压在白底主按钮上时,靠 2px offset 露出的底色隔开,仍可辨。 */
 :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   /* 不设 border-radius:现代浏览器 outline 自动跟随元素自身圆角,
      此处覆写会把胶囊按钮在键盘聚焦时压成方角(58 号票阶段二修)。 */

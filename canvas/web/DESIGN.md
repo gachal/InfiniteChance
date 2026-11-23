@@ -134,7 +134,7 @@ components:
 ### Primary
 
 - **主操作白 Primary** (#ffffff 底 + #111214 字,hover #e2e2e2;token `--primary` / `--primary-ink` / `--primary-hover`):发送、生成、保存、批准应用一类主按钮的配色,也是全图唯一允许的纯白实底;参考序号徽章、挑选器计数圆、参数面板分段选中与复选框/滑杆的 `accent-color` 同取这支白
-- **选中白** (`--line-selected` rgba(255,255,255,.72) 描边 + `--halo-selected` rgba(255,255,255,.18) 外晕):节点选中、连线起点高亮、选中边、端口与输入件焦点描边——选中不占蓝
+- **选中白** (`--line-selected` rgba(255,255,255,.72) 描边 + `--halo-selected` rgba(255,255,255,.18) 外晕):节点选中、连线起点高亮(描边与外晕同节点选中态,取同一对 token)、连线预览的线与指针圆点(只取描边档)、选中边、端口与输入件焦点描边——选中不占蓝。另有两条独立的白 token:键盘焦点环 `--focus-ring`、主按钮悬停光晕 `--glow-primary`(见 Buttons)
 - **工作灯蓝 Accent** (#7aa2f7):只在干活时亮——运行中节点的描边与呼吸 pill、顶栏在途任务数、生成记录里排队/运行中的状态字。它是深夜工作室的工作灯:亮,但只照正在干活的卡。它自 95 号票起不再是全局交互色,焦点环、按钮、连线起点、链接一律白系。登记在册的唯一例外:右键菜单的 `.tone-accent`(Agent 条目,13 tone 之一)仍建在这支 token 上——那是类型色,去留待用户另定
 
 ### Secondary
@@ -246,8 +246,8 @@ components:
 ### Buttons
 
 - **Shape:** 圆形主按钮两枚——生成对话框发送键 36px、工具岛白圆「+」40px(96 号票);其余主按钮 8px 圆角,只换色不改形。界面件上的次要按钮(顶栏「← IP 名」「助手」「收起桌宠」、各面板头部按钮、告警条按钮、灯箱与全景查看层动作钮)是「同底 + `--line-control` 描边」的 8px 圆角方块;工具岛三键与视图胶囊条的键是无描边图标钮(透明底 + 次级字色,hover 才显 `--wash-soft` 底,见对应两段)
-- **Primary:** 白底 #ffffff(`--primary`)+ 墨字 #111214(`--primary-ink`),字重 700;hover 落 `--primary-hover` #e2e2e2
-- **Hover / Focus:** 次要按钮 hover 描边升 `--line-action`。焦点统一走全局 `:focus-visible`(2px 白 outline,offset 2px,只在键盘导航出现);自己压掉全局环、改用描边表焦点的输入件把描边转 `--line-selected`(自带光晕的表单另把光晕转 `--halo-selected`,见 Inputs)。白环压在白底主按钮上时,靠 offset 露出的底色隔开
+- **Primary:** 白底 #ffffff(`--primary`)+ 墨字 #111214(`--primary-ink`),字重 700;hover 落 `--primary-hover` #e2e2e2。悬停光晕只有生成对话框发送键带(12px,`--glow-primary`)
+- **Hover / Focus:** 次要按钮 hover 描边升 `--line-action`。焦点统一走全局 `:focus-visible`(2px `--focus-ring` 白 outline,offset 2px,只在键盘导航出现);自己压掉全局环、改用描边表焦点的输入件把描边转 `--line-selected`(自带光晕的表单另把光晕转 `--halo-selected`,见 Inputs)。白环压在白底主按钮上时,靠 offset 露出的底色隔开
 - **Ghost / 次级:** 透明底(与所在面板同色)+ `--line-control` 描边 + 次级字色 #a0a0a0,hover 描边升 `--line-action`;危险操作用失败绯文字而非红底。灯箱与全景查看层的动作钮是浮面变体:底保持面板色 0.85、字取亮字 #f0f0f0,不收成透明——圆角与描边档位同款
 - **Disabled:** opacity 0.4 + cursor: not-allowed,不改色
 
@@ -342,6 +342,7 @@ IP 卡片墙与详情页是全站唯一允许"海报感"的地方:企划渐变(#
 ### Do:
 
 - **Do** 把纯白留给文字、主操作面、选中描边与焦点环;表达「可交互」用白系描边档位,不借工作灯蓝
+- **Do** 白色一律取 token,不在 `:root` 之外写白字面量(`#fff` / `rgba(255,255,255,…)`):先在现有档位里取视觉最近的一档,确实没有对应档位的才在 `:root` 新增语义明确的 token
 - **Do** 用白系透明描边勾轮廓:分区 rgba(255,255,255,0.08)、控件 0.12–0.16、可点击件 0.28
 - **Do** 新节点复用 style.css 节点共享骨架段:scoped 只声明宽度与独有内部件,任务态走 `data-task`,不为卡面挑新身份色(89 号票)
 - **Do** 把阴影留给灯箱、编辑层、侧滑面板与悬浮控件;普通卡片保持平面

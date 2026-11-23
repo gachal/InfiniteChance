@@ -70,6 +70,69 @@ const ACCENT_FILES: ReadonlySet<string> = new Set([
   'src/components/editor/CanvasListView.vue',
 ])
 
+/** 白色字面量:#fff / #ffffff / rgb(a)(255, 255, 255, …) / 色名 white。色名两侧
+ * 不接单词字符或连字符——white-space 这类属性名里的 white 不是色值。 */
+const WHITE_LITERAL = /#fff\b|#ffffff\b|rgba?\(\s*255\s*,\s*255\s*,\s*255\b|(?<![\w-])white(?![\w-])/i
+
+const styleCss = SOURCES.find(([file]) => file === 'src/style.css')?.[1] ?? ''
+
+/** style.css 里 :root 之外的正文:token 定义处可以写白,正文一律引用。 */
+function styleOutsideRoot(): string {
+  const start = styleCss.indexOf(':root {')
+  const end = styleCss.indexOf('\n}', start)
+  expect(start).toBeGreaterThan(-1)
+  expect(end).toBeGreaterThan(start)
+  return styleCss.slice(0, start) + styleCss.slice(end)
+}
+
+/** 整棵树里 :root 之外的白字面量命中行(「文件  去缩进的原文」):style.css
+ * 只看 :root 块之外,其余文件看全文(含注释,口径同 grep 回验)。 */
+function whiteLinesOutsideRoot(): string[] {
+  return SOURCES.flatMap(([file, source]) => {
+    const text = file === 'src/style.css' ? styleOutsideRoot() : source
+    return text
+      .split('\n')
+      .filter((line) => WHITE_LITERAL.test(line))
+      .map((line) => `${file}  ${line.trim()}`)
+  })
+}
+
+describe('白色字面量只许出现在 :root', () => {
+  it('整棵树只剩六处在册存量,其余一律走 token', () => {
+    // 在册存量 = 95 号票换白之前就有的,不在评审修复清单内、也不属于三张票的
+    // 改动面,去留待编排裁决:IP 封面回落字(IpListView / IpDetailView,压在企划
+    // 渐变上)、组框调色板的色块描边(GroupNode)、桌宠缺省形象的高光(CanvasPet,
+    // 形象不是界面)。收掉一处就从这里删一行;新增任何一处都红。
+    expect(whiteLinesOutsideRoot()).toEqual([
+      'src/components/CanvasPet.vue  inset 4px 6px 10px rgba(255, 255, 255, 0.28),',
+      'src/components/nodes/GroupNode.vue  border: 1px solid rgba(255, 255, 255, 0.35);',
+      'src/components/nodes/GroupNode.vue  border-color: rgba(255, 255, 255, 0.8);',
+      'src/views/IpDetailView.vue  color: rgba(255, 255, 255, 0.82);',
+      'src/views/IpDetailView.vue  color: rgba(255, 255, 255, 0.82);',
+      'src/views/IpListView.vue  color: rgba(255, 255, 255, 0.82);',
+    ])
+  })
+})
+
+/** 组件样式里画出来的焦点环:值不是 none 的 outline 声明(按行匹配)。否定前瞻
+ * 紧跟冒号——写成「先吃空格再前瞻」会被空格的回绕绕过去。 */
+const DRAWN_OUTLINE = /^[ \t]*outline:(?![ \t]*none[ \t]*;)[ \t]*[^;]+;/
+
+describe('焦点环只有全局一处(DESIGN.md:组件不再自写 focus 样式)', () => {
+  it('style.css 之外没有任何组件自己画 outline——只许 outline: none 把全局环压掉、改用描边表焦点', () => {
+    // 输入件「压掉全局环、描边转 --line-selected」是登记过的豁免;自己调一支
+    // 更柔的 outline 不是(AgentNode 两处 textarea 曾这么写)。全局 :focus-visible
+    // 的 2px 白环本身钉在 style.tokens.test.ts。
+    const drawn = SOURCES.filter(([file]) => file !== 'src/style.css').flatMap(([file, source]) =>
+      source
+        .split('\n')
+        .filter((line) => DRAWN_OUTLINE.test(line))
+        .map((line) => `${file}  ${line.trim()}`),
+    )
+    expect(drawn).toEqual([])
+  })
+})
+
 /** 问候两档字级的定义处与唯一消费者。 */
 const GREETING_FILES: ReadonlySet<string> = new Set([
   'src/style.css',

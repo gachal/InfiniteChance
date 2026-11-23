@@ -5971,7 +5971,8 @@ function backToList(): void {
 }
 
 /* 30 号票:连接态预连线,盖在画布上但不接收任何指针事件。95 号票:连线
-   预览由工作灯蓝换白系(选中 = 白;蓝只在节点干活时亮)。 */
+   预览由工作灯蓝换白系(选中 = 白;蓝只在节点干活时亮)——线与指针圆点同取
+   选中描边档。 */
 .connect-preview {
   position: absolute;
   inset: 0;
@@ -5988,7 +5989,7 @@ function backToList(): void {
 }
 
 .connect-preview circle {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: var(--line-selected);
 }
 
 /* 72 号票:画框模式 overlay(劫持画布区指针画矩形),z 领连接预览同档
