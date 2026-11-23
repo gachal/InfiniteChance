@@ -109,10 +109,13 @@ function onPlus(event: MouseEvent): void {
   border: none;
   border-radius: var(--r-pill);
   cursor: pointer;
-  /* 焦点环走全局 :focus-visible,这里不自写。 */
+  /* 焦点环走全局 :focus-visible,这里不自写。transform 也挂在基形上:「+」的
+     主按钮微动效要用它,而 transition 是简写 —— 写进 .rail-plus 会被这条
+     (.tool-rail button 权重更高)整体压掉。 */
   transition:
     background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 /* 白圆「+」:全岛唯一的主操作(95 号票:白底 + 墨字),与下方三键隔一档。 */
@@ -126,6 +129,20 @@ function onPlus(event: MouseEvent): void {
 
 .rail-plus:hover {
   background: var(--primary-hover);
+}
+
+/* 主按钮微动效(DESIGN.md Motion 的 skill 数字):hover 上步 1px、按下回沉并
+   微缩;hover 进入 150、按下 90 两档走 token。只在真指针环境生效,触屏不
+   表演(登录主按钮、IP 页主按钮同款)。 */
+@media (hover: hover) and (pointer: fine) {
+  .rail-plus:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .rail-plus:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+    transition-duration: var(--dur-press);
+  }
 }
 
 /* 图标键:静默融合浮面,hover 才显底。三键是 toggle,不做开启态(票面)。 */

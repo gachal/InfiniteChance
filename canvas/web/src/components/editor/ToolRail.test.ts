@@ -159,4 +159,21 @@ describe('ToolRail 工具岛(96 号票)', () => {
     expect(template).not.toContain('aria-pressed')
     expect(style).not.toMatch(/aria-pressed|\.is-(?:open|on|active)/)
   })
+
+  it('白圆「+」带主按钮微动效:hover 上步 1px、按下回沉 0.985,时长走 150 / 90 两档 token,只在真指针环境生效', () => {
+    // transform 的过渡必须挂在按钮基形上:transition 是简写,写进 .rail-plus
+    // (0,1,0)会被 .tool-rail button(0,1,1)的那条 transition 整体压掉。
+    expect(cssRule('.tool-rail button {')).toContain('transform var(--dur-fast) var(--ease)')
+    const press = cssRule('.rail-plus:active:not(:disabled) {')
+    expect(press).toContain('transform: translateY(0) scale(0.985)')
+    expect(press).toContain('transition-duration: var(--dur-press)')
+    // 位移只在真指针环境的 @media 里:触屏不表演。
+    const media = style.slice(style.lastIndexOf('@media (hover: hover) and (pointer: fine) {'))
+    expect(media).toContain('.rail-plus:hover:not(:disabled) {')
+    expect(media).toContain('transform: translateY(-1px)')
+    expect(media).toContain('.rail-plus:active:not(:disabled) {')
+    expect(style.slice(0, style.indexOf('@media (hover: hover)'))).not.toContain('translateY(-1px)')
+    // 组件不自造时长与缓动。
+    expect(style).not.toMatch(/(?:transition|animation)(?:-duration)?:[^;]*\d+m?s\b/)
+  })
 })
