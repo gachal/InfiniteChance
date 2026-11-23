@@ -1192,13 +1192,13 @@ function back(): void {
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .primary:disabled {
@@ -1221,7 +1221,8 @@ function back(): void {
 }
 
 /* IP 头:全站唯一的海报位之一(87 号票升 band——本页唯一一支 band:
-   角光 + 细噪 + hairline,配方照 IpListView masthead)。 */
+   角光 + 细噪 + hairline,配方照 IpListView masthead;95 号票起两支角光
+   换白 wash,企划紫角光是品牌色照旧)。 */
 .ip-head {
   position: relative;
   display: flex;
@@ -1233,8 +1234,8 @@ function back(): void {
   overflow: hidden;
   box-shadow: var(--glass-highlight);
   background-image: var(--noise-tile),
-    radial-gradient(66% 130% at 0% 0%, rgba(var(--accent-rgb), 0.09), transparent 72%),
-    radial-gradient(52% 100% at 100% 0%, rgba(var(--indigo-soft-rgb), 0.07), transparent 76%),
+    radial-gradient(66% 130% at 0% 0%, var(--wash-subtle), transparent 72%),
+    radial-gradient(52% 100% at 100% 0%, var(--wash-subtle), transparent 76%),
     radial-gradient(64% 110% at 100% 100%, color-mix(in oklab, var(--ip-violet) 14%, transparent), transparent 78%);
   /* band 一次性入场(skill:hero enters once on load),非编排级。 */
   animation: band-in 520ms var(--ease-enter);
@@ -1603,9 +1604,9 @@ function back(): void {
 }
 
 .library-tabs button.active {
-  background: rgba(var(--accent-rgb), 0.25);
+  background: var(--wash-active);
   color: inherit;
-  border-color: rgba(var(--accent-rgb), 0.6);
+  border-color: var(--line-action);
 }
 
 .section-head h2 {
@@ -1651,7 +1652,7 @@ function back(): void {
 
 .character-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(var(--accent-rgb), 0.5);
+  border-color: var(--line-action);
 }
 
 .character-cover {
@@ -1786,8 +1787,8 @@ function back(): void {
 
 .create-form input:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 3px var(--halo-selected);
 }
 
 .field {
