@@ -387,7 +387,7 @@ function formatUpdatedAt(): string {
           />
         </FormItem>
 
-        <FormItem label="问候语(助手面板新会话首屏文案)">
+        <FormItem label="问候语(显示为助手首屏大标题)">
           <Textarea
             v-model:value="greeting"
             placeholder="画布上有什么想改的?"
