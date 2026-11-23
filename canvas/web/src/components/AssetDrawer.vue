@@ -1900,7 +1900,7 @@ onUnmounted(() => {
     box-shadow var(--dur-fast) var(--ease);
 }
 
-/* 工作灯焦点:与生成对话框输入同款(描边转交互蓝 + 极淡光晕)。 */
+/* 白系焦点(95 号票):描边转选中档 + 极淡白晕。 */
 .field input:focus,
 .field textarea:focus,
 .variant-new input:focus,
@@ -1908,8 +1908,8 @@ onUnmounted(() => {
 .variant-new textarea:focus,
 .variant-edit textarea:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 3px var(--halo-selected);
 }
 
 .field textarea {
@@ -1923,8 +1923,8 @@ onUnmounted(() => {
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   border: none;
   border-radius: var(--r-md);
@@ -1935,7 +1935,7 @@ onUnmounted(() => {
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .primary:disabled {
@@ -1969,14 +1969,14 @@ onUnmounted(() => {
 }
 
 .mini.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
 }
 
 .mini.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--primary-hover);
+  color: var(--primary-ink);
 }
 
 /* 81 号票:「直接环视」mini 钮,青色系与全景节点/查看层同族。 */
@@ -2029,8 +2029,8 @@ onUnmounted(() => {
 }
 
 .variant-list li.active {
-  border-color: rgba(var(--accent-rgb), 0.6);
-  background: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-action);
+  background: var(--wash-active);
 }
 
 .variant-open {
@@ -2139,8 +2139,8 @@ onUnmounted(() => {
 }
 
 .label-badge.view {
-  border-color: rgba(var(--accent-rgb), 0.8);
-  color: var(--accent-soft);
+  border-color: var(--line-action);
+  color: var(--text-primary);
 }
 
 .unavailable {

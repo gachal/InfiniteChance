@@ -5766,7 +5766,8 @@ function backToList(): void {
   height: 100%;
 }
 
-/* 30 号票:连接态预连线,盖在画布上但不接收任何指针事件。 */
+/* 30 号票:连接态预连线,盖在画布上但不接收任何指针事件。95 号票:连线
+   预览由工作灯蓝换白系(选中 = 白;蓝只在节点干活时亮)。 */
 .connect-preview {
   position: absolute;
   inset: 0;
@@ -5777,13 +5778,13 @@ function backToList(): void {
 }
 
 .connect-preview line {
-  stroke: var(--accent);
+  stroke: var(--line-selected);
   stroke-width: 2;
   stroke-dasharray: 6 4;
 }
 
 .connect-preview circle {
-  fill: rgba(var(--accent-rgb), 0.9);
+  fill: rgba(255, 255, 255, 0.9);
 }
 
 /* 72 号票:画框模式 overlay(劫持画布区指针画矩形),z 领连接预览同档
@@ -5797,9 +5798,9 @@ function backToList(): void {
 
 .group-draw-rect {
   position: absolute;
-  border: 1px dashed rgba(var(--accent-rgb), 0.8);
+  border: 1px dashed var(--line-action);
   border-radius: var(--r-xl);
-  background: rgba(var(--accent-rgb), 0.08);
+  background: var(--wash-soft);
   pointer-events: none;
 }
 
