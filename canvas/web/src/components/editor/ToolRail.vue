@@ -1,0 +1,145 @@
+<script setup lang="ts">
+// 工具岛(96 号票):画布左缘垂直居中的常驻胶囊,创建与面板的常驻入口。
+// 自上而下:白圆「+」→ 素材库 / 生成记录 / 上传三枚图标键。纯上抛组件:
+// 「+」只报自己这一刻的 client 坐标矩形,菜单开在哪、落点在哪都由视图
+// 决定(自工具岛添加的节点走无锚点落位,没有右键坐标可用);三键是
+// toggle,开关状态在视图手里,本组件不做开启态标记(票面)。
+import { TOOL_RAIL_LEFT, TOOL_RAIL_WIDTH } from '../../viewDock'
+import CanvasIcons from './CanvasIcons.vue'
+
+/** 「+」按钮的 client 坐标矩形四边:视图据此在岛的右侧、与「+」纵向对齐
+ * 处开菜单(右键菜单本就用 client 坐标,同一口径)。 */
+export interface ToolRailAnchor {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+const emit = defineEmits<{
+  /** 点「+」:载荷是按钮此刻的 client 坐标矩形。 */
+  plus: [anchor: ToolRailAnchor]
+  toggleAssets: []
+  toggleRecords: []
+  upload: []
+}>()
+
+/** 量按钮真实渲染出的矩形,而不是取事件坐标:键盘触发 click 时没有坐标,
+ * 而菜单位置本来只跟按钮在哪有关。 */
+function onPlus(event: MouseEvent): void {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  emit('plus', { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+}
+</script>
+
+<template>
+  <!-- 定位数值绑 viewDock.ts 的常量(单一事实源)。挂在画布区里
+       (.canvas-wrap 是 position: relative),top: 50% 即画布区纵向中点。 -->
+  <div
+    class="tool-rail"
+    role="toolbar"
+    aria-label="画布工具"
+    aria-orientation="vertical"
+    :style="{ left: `${TOOL_RAIL_LEFT}px`, width: `${TOOL_RAIL_WIDTH}px` }"
+  >
+    <button
+      type="button"
+      class="rail-plus"
+      title="添加(创作 / 规划 / 组织 / 面板)"
+      aria-label="添加"
+      @click="onPlus"
+    >
+      <CanvasIcons name="plus" />
+    </button>
+    <button
+      type="button"
+      class="rail-key"
+      title="素材库"
+      aria-label="素材库"
+      @click="emit('toggleAssets')"
+    >
+      <CanvasIcons name="folder" />
+    </button>
+    <button
+      type="button"
+      class="rail-key"
+      title="生成记录"
+      aria-label="生成记录"
+      @click="emit('toggleRecords')"
+    >
+      <CanvasIcons name="history" />
+    </button>
+    <button
+      type="button"
+      class="rail-key"
+      title="上传"
+      aria-label="上传"
+      @click="emit('upload')"
+    >
+      <CanvasIcons name="upload" />
+    </button>
+  </div>
+</template>
+
+<style scoped>
+/* 浮面壳:浮面填充 + 1px 控制线外缘 + 胶囊圆角(右键菜单 / 帮助浮层同族),
+   配控件浮影 —— 它接班的正是 vue-flow 缩放控件与小地图那一档「常驻但
+   不属于画布平面的悬浮件」。z 领 --z-canvas-float:高于桌宠与画布内容,
+   低于右键菜单、编辑层、帮助浮层与灯箱。left / width 绑 viewDock.ts 的
+   常量(见模板 :style),这里不写第二份。 */
+.tool-rail {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-canvas-float);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-xs);
+  padding: var(--sp-sm);
+  background: var(--bg-navy);
+  border: 1px solid var(--line-control);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-control);
+}
+
+.tool-rail button {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  /* 焦点环走全局 :focus-visible,这里不自写。 */
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+/* 白圆「+」:全岛唯一的主操作(95 号票:白底 + 墨字),与下方三键隔一档。 */
+.rail-plus {
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--sp-xs);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+
+.rail-plus:hover {
+  background: var(--primary-hover);
+}
+
+/* 图标键:静默融合浮面,hover 才显底。三键是 toggle,不做开启态(票面)。 */
+.rail-key {
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.rail-key:hover {
+  background: var(--wash-soft);
+  color: var(--text-primary);
+}
+</style>
