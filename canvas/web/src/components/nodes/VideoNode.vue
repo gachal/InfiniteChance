@@ -11,6 +11,7 @@ import type { CanvasTask } from '@infinitechance/api'
 
 import type { MediaNodeData } from '../../graph'
 import type { ConnectSide, ConnectState } from '../../composables/useConnection'
+import { videoFirstFrameURL } from '../../thumbnail'
 import NodePorts from './NodePorts.vue'
 import MediaPrompt from './MediaPrompt.vue'
 
@@ -63,13 +64,10 @@ const canReverse = computed(
   () => !!props.data.url && reverseModel.value !== '' && !props.reverseGenerating,
 )
 
-// 节点内缩略只求显示首帧(33 号票):补媒体片段 #t=0.1 让浏览器跳到
-// 0.1 秒渲染该帧(preload=metadata 即可);url 已带 fragment 时不动,
-// data: URI 加 fragment 同样合法。真正的播放器在灯箱里。
-const thumbUrl = computed(() => {
-  const url = props.data.url ?? ''
-  return url.includes('#') ? url : `${url}#t=0.1`
-})
+// 节点内缩略只求显示首帧(33 号票):地址经 thumbnail.ts 的 videoFirstFrameURL
+// 补媒体片段(preload=metadata 即可跳到首帧),与列表视图卡片共用一份拼法。
+// 真正的播放器在灯箱里。
+const thumbUrl = computed(() => videoFirstFrameURL(props.data.url ?? ''))
 const canAnalyze = computed(
   () => !!props.data.url && reverseModel.value !== '' && !props.analyzing,
 )

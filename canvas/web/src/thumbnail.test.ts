@@ -1,6 +1,32 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { thumbnailURLOf, useThumbFallback } from './thumbnail'
+import { thumbnailURLOf, useThumbFallback, videoFirstFrameURL } from './thumbnail'
+
+describe('videoFirstFrameURL(视频首帧地址,33 号票)', () => {
+  it('补 #t=0.1 媒体片段:<video preload="metadata"> 跳到 0.1 秒渲染首帧', () => {
+    expect(videoFirstFrameURL('/api/assets/5/content')).toBe('/api/assets/5/content#t=0.1')
+    expect(videoFirstFrameURL('https://cdn.example/a.mp4')).toBe('https://cdn.example/a.mp4#t=0.1')
+  })
+
+  it('地址已带 fragment(如 #t=2)→ 原样,不再叠加', () => {
+    expect(videoFirstFrameURL('https://cdn.example/a.mp4#t=2')).toBe('https://cdn.example/a.mp4#t=2')
+  })
+
+  it('首帧拼法只写一份:节点卡缩略(VideoNode)与列表派生(canvasList)都引用这里', () => {
+    // 97 号票的列表派生曾逐字抄了一份 VideoNode 的拼法 —— 两处各自演化时,
+    // 节点卡与列表卡的首帧会对不上。
+    const web = fileURLToPath(new URL('./', import.meta.url))
+    for (const file of ['components/nodes/VideoNode.vue', 'canvasList.ts']) {
+      const source = readFileSync(`${web}${file}`, 'utf8')
+      expect(source, file).toMatch(/import \{[^}]*\bvideoFirstFrameURL\b[^}]*\} from '[./]*thumbnail'/)
+      // 光有 import 不算:拼地址的地方得真的调它(名字后紧跟左括号才是调用)。
+      expect(source, file).toMatch(/\bvideoFirstFrameURL\(/)
+      expect(source, file).not.toContain('#t=0.1')
+    }
+  })
+})
 
 describe('thumbnailURLOf', () => {
   it('从内容寻址路径派生缩略地址', () => {
