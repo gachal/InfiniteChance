@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+import { keysSection } from '../canvasHelp'
+
 function read(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
 }
@@ -65,6 +67,8 @@ function listeners(tag: string): Record<string, string> {
       .map(([name, handler]) => [kebabToCamel(name.slice(1)), handler]),
   )
 }
+
+type HelpKeyEntry = Extract<ReturnType<typeof keysSection>[number], { kind: 'keys' }>['entries'][number]
 
 /** 组件 defineProps 里声明的 prop 名。 */
 function declaredProps(source: string): string[] {
@@ -376,5 +380,14 @@ describe('来回切换视口不变(97 号票)', () => {
 describe('被盖住的画布不接键盘焦点(97 号票:裁决 #3 的同类补丁)', () => {
   it('<VueFlow> 在列表视图下置 inert:Tab 与输入进不了被盖住的节点(WebKit 上点按钮不移焦点,焦点会留在节点里的输入框)', () => {
     expect(openTag('VueFlow')).toContain(':inert="listView"')
+  })
+})
+
+describe('键位速查与实现对账(97 号票,裁决 #13)', () => {
+  const keys: HelpKeyEntry[] = keysSection().flatMap((block) => (block.kind === 'keys' ? block.entries : []))
+
+  it('帮助浮层的 Esc 条目写明列表视图,位次与窗口栈一致:帮助之后、面板之前', () => {
+    const esc = keys.find((entry) => entry.keys === 'Esc')?.label ?? ''
+    expect(esc).toMatch(/帮助 → 列表视图 → 面板/)
   })
 })
