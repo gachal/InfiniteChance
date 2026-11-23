@@ -70,3 +70,20 @@ describe('主操作面 = 白底墨字(95 号票:--primary 一族由 style.css �
     expect(ruleCount(style, '.generate:hover')).toBe(0)
   })
 })
+
+describe('次要按钮 = 同底 + 控件描边的 8px 方块,悬停升档(95 号票)', () => {
+  it('灯箱动作钮(截帧 / 下载 / 关闭):8px 圆角 + --line-control 描边,悬停升 --line-action', () => {
+    const style = styleOf('./MediaLightbox.vue')
+    const rule = cssRule(style, '.action')
+    expect(rule.includes('border-radius: var(--r-md)')).toBe(true)
+    expect(rule.includes('border: 1px solid var(--line-control)')).toBe(true)
+    expect(cssRule(style, '.action:hover').includes('border-color: var(--line-action)')).toBe(true)
+  })
+
+  it('帮助浮层关闭钮:圆角已是 8px,悬停描边补升 --line-action', () => {
+    const style = styleOf('./CanvasHelpModal.vue')
+    expect(cssRule(style, '.help-close').includes('border-radius: var(--r-md)')).toBe(true)
+    expect(cssRule(style, '.help-close').includes('border: 1px solid var(--line-control)')).toBe(true)
+    expect(cssRule(style, '.help-close:hover').includes('border-color: var(--line-action)')).toBe(true)
+  })
+})
