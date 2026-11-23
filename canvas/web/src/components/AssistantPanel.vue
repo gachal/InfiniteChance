@@ -14,7 +14,9 @@
 //
 // 协议(91 号票 SSE + 回执):草案工具 tool_call 到达时,完全授权档直接
 // 经 host 应用并发回执;先询问我档出确认卡等用户裁决。建议 chips/问候语
-// 是 92 号票桌宠的职责 —— 新会话首屏空态即本票的接缝。
+// 是 92 号票桌宠的职责 —— 新会话首屏空态即本票的接缝;95 号票把首屏重排
+// 为居中五段(小字问候 + 问候语大标题 + 能力说明 + 胶囊 chips + 换一批),
+// 问候标题字级全应用只许出现在这里。
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
 import {
@@ -53,9 +55,9 @@ const props = defineProps<{
    * autosave,任务提交走既有 createCanvasTask 同链路)。 */
   host: AssistantHost
   /** ---- 92 号票桌宠接缝(配置自 settings pet 行,热生效)----
-   * greeting:新会话首屏文案;chips:开场快捷指令(「换一批」轮换,点击
-   * = 预填输入框不直接发送);defaultModel:新会话模型下拉初值(不在目录
-   * 回落首项,目录为空回空串)。 */
+   * greeting:新会话首屏的大标题(95 号票起,未配置回兜底句);chips:开场
+   * 快捷指令(「换一批」轮换,点击 = 预填输入框不直接发送);defaultModel:
+   * 新会话模型下拉初值(不在目录回落首项,目录为空回空串)。 */
   greeting?: string
   chips?: string[]
   defaultModel?: string
@@ -67,7 +69,8 @@ const emit = defineEmits<{
   'style-changed': [style: string]
 }>()
 
-const { client } = useAuth()
+// username:首屏小字问候「Hi,{登录用户名}!」(95 号票,编辑器内必然已登录)。
+const { client, username } = useAuth()
 
 const sessions = ref<AssistantSession[]>([])
 const activeId = ref<number | null>(null)
@@ -88,8 +91,12 @@ const threadEl = ref<HTMLDivElement | null>(null)
 
 const activeModel = computed(() => model.value || props.promptModels[0] || '')
 
-// ---- 92 号票桌宠接缝:首屏问候语 + 建议 chips(「换一批」轮换,点击
+// ---- 92 号票桌宠接缝:首屏问候语大标题 + 建议 chips(「换一批」轮换,点击
 // = 预填输入框不直接发送,照玩法预设「写进提示词框再人工改」范式)。----
+
+/** 首屏小字问候「Hi,{登录用户名}!」(95 号票:固定文案)。拼在脚本里,模板
+ * 只放一个插值 —— 文字与插值混排在模板里会带进首尾空白。 */
+const greetingHi = computed(() => `Hi,${username.value ?? ''}!`)
 
 /** 当前批次的 chips(循环左移轮换;chips 不超过一批时恒回原批)。 */
 const chipPage = ref(0)
@@ -500,15 +507,22 @@ async function send(): Promise<void> {
       ref="threadEl"
       class="thread"
     >
-      <!-- 92 号票接缝:新会话首屏 = 桌宠问候语 + 建议 chips(点击预填
-           输入框不发送;「换一批」轮换)。无配置回内置兜底文案。 -->
+      <!-- 92 号票接缝,95 号票重排:新会话首屏 = 小字问候 + 大标题(桌宠
+           问候语)+ 能力说明 + 建议 chips +「换一批」,五段自上而下、整体
+           居中。chips 点击只预填输入框不发送;问候语未配置回兜底句。 -->
       <div
         v-if="messages.length === 0 && !streaming && !loadingThread"
         class="panel-empty"
         data-testid="assistant-empty-state"
       >
+        <p class="greeting-hi">
+          {{ greetingHi }}
+        </p>
         <p class="greeting">
-          {{ props.greeting?.trim() || '新的画布助手会话。让它读取画布结构、批量建节点、改剧本,或在完全授权档下直接提交生成任务。' }}
+          {{ props.greeting?.trim() || '一起来创作点什么?' }}
+        </p>
+        <p class="greeting-cap">
+          新的画布助手会话。让它读取画布结构、批量建节点、改剧本,或在完全授权档下直接提交生成任务。
         </p>
         <div
           v-if="visibleChips.length > 0"
@@ -525,16 +539,17 @@ async function send(): Promise<void> {
           >
             {{ chip }}
           </button>
-          <button
-            v-if="chipsShuffleable"
-            class="chip shuffle"
-            type="button"
-            title="换一批建议指令"
-            @click="chipPage += 1"
-          >
-            换一批
-          </button>
         </div>
+        <!-- 「换一批」独立成行居中,不混在建议 chips 里(它不是一条建议)。 -->
+        <button
+          v-if="chipsShuffleable"
+          class="chip shuffle"
+          type="button"
+          title="换一批建议指令"
+          @click="chipPage += 1"
+        >
+          换一批
+        </button>
       </div>
       <div
         v-for="(m, i) in messages"
@@ -839,34 +854,63 @@ select:focus {
   padding-right: 2px;
 }
 
+/* 95 号票:新会话首屏整体居中。thread 是纵向 flex,auto 上下边距 = 垂直
+   居中(内容超高时边距归零,照常从顶部滚动)。 */
 .panel-empty {
-  margin: 0;
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-md);
   color: var(--text-muted);
   font-size: var(--fs-body);
   line-height: 1.6;
+  text-align: center;
 }
 
-/* 92 号票接缝:问候语与建议 chips。chip 点击只预填输入框(票面定案),
-   视觉上与生成对话框的玩法预设 chip 同族(描边小按钮)。 */
+/* ① 小字问候「Hi,{登录用户名}!」:固定,不可配置。 */
+.greeting-hi {
+  margin: 0;
+  font-size: var(--fs-greeting-hi);
+  color: var(--text-secondary);
+}
+
+/* ② 大标题 = 桌宠「问候语」(未配置回兜底句)。问候标题字级是全应用唯一的
+   字阶例外,只许出现在这里。 */
 .panel-empty .greeting {
   margin: 0;
+  font-size: var(--fs-greeting);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
   white-space: pre-wrap;
 }
 
+/* ③ 能力说明:固定文案(帮助浮层里没有助手说明,这是全应用唯一出处)。 */
+.greeting-cap {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-muted);
+}
+
+/* ④ 建议 chips:居中成行。chip 点击只预填输入框(92 号票票面定案),
+   视觉上与生成对话框的分段 chip 同族(胶囊小按钮)。 */
 .chip-row {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  margin-top: var(--sp-sm);
 }
 
 .chip {
   border: 1px solid var(--line-control);
-  border-radius: var(--r-md);
+  /* 胶囊(95 号票:chip 一律 999px,这里是漏网);高 36px 照票面首屏规格。 */
+  border-radius: var(--r-pill);
   background: var(--wash-soft);
   color: var(--text-secondary);
   font-size: var(--fs-label);
-  padding: 4px 10px;
+  min-height: 36px;
+  padding: 0 14px;
   cursor: pointer;
   transition:
     border-color var(--dur-fast) var(--ease),
