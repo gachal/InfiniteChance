@@ -86,6 +86,40 @@ describe('次要按钮 = 同底 + 控件描边的 8px 方块,悬停升档(95 号
     expect(cssRule(style, '.help-close').includes('border: 1px solid var(--line-control)')).toBe(true)
     expect(cssRule(style, '.help-close:hover').includes('border-color: var(--line-action)')).toBe(true)
   })
+
+  it('全景查看层动作钮(返回 / 关闭 / 截图):8px 圆角 + --line-control 描边,悬停升 --line-action', () => {
+    const style = styleOf('./PanoramaViewer.vue')
+    const rule = cssRule(style, '.viewer-btn')
+    expect(rule.includes('border-radius: var(--r-md)')).toBe(true)
+    expect(rule.includes('border: 1px solid var(--line-control)')).toBe(true)
+    expect(cssRule(style, '.viewer-btn:hover').includes('border-color: var(--line-action)')).toBe(true)
+    // 取景比例下拉是输入件:1px 描边照旧,不在次要按钮的收形范围内。
+    expect(cssRule(style, '.viewer-ratio select').includes('border: 1px solid var(--line-control)')).toBe(true)
+  })
+})
+
+describe('失败态的绯描边是活的(DESIGN.md 无边框协议的豁免档:绯红语义提示描边)', () => {
+  it('全景节点参考图 chip 的 broken 态:基形照协议无描边,变体整条自带 1px 绯描边', () => {
+    // 参考图加载失败的错误态。基形 .chip 写了 border: none(90 号票卡内控件
+    // 填充代描边),变体只写 border-color 会是死声明——描边归变体整条自带。
+    const style = styleOf('./nodes/PanoramaNode.vue')
+    expect(cssRule(style, '.chip').includes('border: none;')).toBe(true)
+    expect(cssRule(style, '.chip.broken').includes('border: 1px solid rgba(var(--danger-rgb), 0.4);')).toBe(true)
+  })
+})
+
+describe('编辑层顶栏「返回」钮:悬停描边压过同栏的类型色钮(95 号票)', () => {
+  // 同栏其它钮悬停走各自编辑层的类型色 0.6。返回钮换白后只升 --line-action
+  // (0.28)就比它们淡——层级与换色前(工作灯蓝 0.7)相反,所以升到选中档。
+  it.each([
+    ['./StoryboardEditorLayer.vue'],
+    ['./PrevizEditorLayer.vue'],
+    ['./ScriptEditorLayer.vue'],
+    ['./NameEditorLayer.vue'],
+  ])('%s:.bar .back:hover 升 --line-selected', (path) => {
+    const rule = cssRule(styleOf(path), '.bar .back:hover')
+    expect(rule.includes('border-color: var(--line-selected);')).toBe(true)
+  })
 })
 
 describe('工作灯蓝只留给运行态(95 号票)', () => {
