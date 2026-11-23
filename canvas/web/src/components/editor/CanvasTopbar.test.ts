@@ -78,10 +78,29 @@ describe('顶栏「画布 / 列表」分段(97 号票:落点)', () => {
     expect(at).toBeGreaterThan(markup.indexOf('</template>'))
   })
 
-  it('改名表单不再撑满剩余宽度:否则分段控件在改名态会被推到右侧、改完又跳回画布名旁', () => {
-    expect(cssRule(source, '\n.rename-form {')).not.toContain('flex: 1;')
-    // 输入框宽度改由基准给足(视觉宽度不变,顶栏过窄时仍可缩)。
-    expect(cssRule(source, '\n.rename-form input {')).toContain('flex: 0 1 320px;')
+  it('改名表单不撑满,且宽度按内容算得对:输入框 320 由 width 给,两个按钮不收缩不换行', () => {
+    // 回归(真实页面复验抓到):表单去掉 flex: 1 后是顶栏里 flex: 0 1 auto 的
+    // flex item,宽度按内容算;输入框写 flex: 0 1 320px 时这 320 不进表单的内容宽
+    // (浏览器只计子项的 width,不计 flex-basis)—— 表单被挤到 271.5px,两个按钮
+    // 被压成单字换行(宽 37 / 39、高 49)。
+    const form = cssRule(source, '\n.rename-form {')
+    expect(form).not.toContain('flex: 1;')
+    // 表单自己得能比内容窄:min-width: 0 覆盖 flex item 缺省的自动最小宽。
+    expect(form).toContain('min-width: 0;')
+    const input = cssRule(source, '\n.rename-form input {')
+    expect(input).toContain('width: 320px;')
+    expect(input).toContain('min-width: 0;')
+    // 宽度不走 flex-basis:那正是不进父级内容宽的那一种写法(flex: 0 1 auto
+    // 本身没问题,禁的是带长度的基准,如 flex: 0 1 320px / flex-basis: 320px)。
+    expect(input).not.toMatch(/flex-basis:\s*[\d.]|flex:\s*[^;]*[\d.]+(?:px|%|em|rem|ch)\b/)
+    const buttons = cssRule(source, '\n.rename-form button {')
+    expect(buttons).toContain('flex: none;')
+    expect(buttons).toContain('white-space: nowrap;')
+  })
+
+  it('改名态下顶栏上只有输入框能让位:其余各件不收缩(免得被挤成逐字换行)', () => {
+    const siblings = cssRule(source, '\n.topbar:has(> .rename-form) > :not(.rename-form) {')
+    expect(siblings).toContain('flex-shrink: 0;')
   })
 })
 
