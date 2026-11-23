@@ -5572,10 +5572,13 @@ function backToList(): void {
            会让视口 helper 失效,回画布后 fitView / 定位都不生效),来回切换视口
            原样留着。点卡片 = 回画布 + 定位(生成记录「定位」同一个 locateNode);
            空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。
-           加载完成才渲染:listView 照常置位,但覆盖层在编辑层档、盖得住加载
-           遮罩 —— 加载途中切到「列表」会拿还没到的空节点数组闪一下空态。 -->
+           listView 照常置位,覆盖层要等加载成功才渲染 —— 以下三态都不出:
+           · 加载途中:覆盖层在编辑层档、盖得住加载遮罩,会拿还没到的空节点
+             数组闪一下空态;
+           · 加载失败 / 画布缺失:节点数组同样是空的,照常渲染等于把失败说成
+             「画布上还没有节点」;错误由横幅列照常报(重试成功后这里自己出现)。 -->
       <CanvasListView
-        v-if="listView && !loading"
+        v-if="listView && !loading && !loadError && !missing"
         :nodes="listNodes"
         :task-status-of="listTaskStatusOf"
         @select="selectFromList"

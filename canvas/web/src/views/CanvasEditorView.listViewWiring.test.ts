@@ -142,9 +142,9 @@ describe('顶栏「画布 / 列表」分段接视图状态(97 号票)', () => {
 })
 
 describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单实例、顶栏保留)', () => {
-  it('<CanvasListView v-if="listView && !loading"> 挂在 .canvas-wrap 内、</VueFlow> 之后(与 <VueFlow> 同级),只挂一次', () => {
+  it('<CanvasListView v-if="listView && !loading && !loadError && !missing"> 挂在 .canvas-wrap 内、</VueFlow> 之后(与 <VueFlow> 同级),只挂一次', () => {
     const tag = openTag('CanvasListView')
-    expect(tag).toContain('v-if="listView && !loading"')
+    expect(tag).toContain('v-if="listView && !loading && !loadError && !missing"')
     const at = markup.indexOf('<CanvasListView')
     expect(markup.indexOf('class="canvas-wrap"')).toBeLessThan(at)
     expect(at).toBeGreaterThan(markup.lastIndexOf('</VueFlow>'))
@@ -164,9 +164,26 @@ describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单�
   it('加载完成才渲染:加载途中切到「列表」,listView 照常置位但覆盖层不出', () => {
     // 实拍登记:覆盖层在编辑层档(z 90),加载遮罩在 z 5 —— 加载途中它盖住
     // 遮罩,拿还没到的空节点数组画出一闪而过的「画布上还没有节点」。
-    expect(conditionOf(openTag('CanvasListView'))).toBe('listView && !loading')
+    const condition = conditionOf(openTag('CanvasListView')) ?? ''
+    expect(condition).toContain('!loading')
     // 「照常置位」= 切视图不碰加载态;加载结束后覆盖层自己出现,不需要再点一次。
     expect(fnSource('setListView')).not.toMatch(/\bloading\b/)
+  })
+
+  it('加载失败与画布缺失也不渲染:错误交给横幅列,覆盖层不把失败说成「画布上还没有节点」', () => {
+    // 这两种态下节点数组同样是空的:覆盖层照常渲染就会出「画布上还没有节点」
+    // +「回画布」。错误由横幅列(EditorAlerts)照常报——它常驻、在画布区之外,
+    // 不受视图切换影响。
+    const condition = conditionOf(openTag('CanvasListView')) ?? ''
+    expect(condition).toContain('!loadError')
+    expect(condition).toContain('!missing')
+    const alerts = openTag('EditorAlerts')
+    expect(alerts).not.toMatch(/\bv-if=|\bv-show=/)
+    expect(markup.indexOf('<EditorAlerts')).toBeGreaterThan(-1)
+    expect(markup.indexOf('<EditorAlerts')).toBeLessThan(markup.indexOf('class="canvas-wrap"'))
+    // 重试(横幅上的按钮 → loadCanvas)成功后错误态清掉,覆盖层自己出现:
+    // 切视图不碰错误态。
+    expect(fnSource('setListView')).not.toMatch(/\b(?:loadError|missing)\b/)
   })
 
   it('组件声明的每个 prop 与 emit 都有对应绑定,不多不少', () => {
