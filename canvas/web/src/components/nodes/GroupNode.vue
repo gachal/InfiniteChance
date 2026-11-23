@@ -273,7 +273,7 @@ function startResize(corner: GroupResizeCorner, event: MouseEvent): void {
 
 .group-rename:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
 }
 
 /* 操作钮随选中浮出:色板圆点 + 解组。 */

@@ -216,8 +216,8 @@ function submitAnalyze(): void {
 /* 21 号票的媒体卡片:更宽、大图圆角;图生视频表单已收编进生成对话框的
  * 视频模式(24 号票),分析入口留在卡片底部。89 号票起卡面骨架/标题/
  * 任务态/占位/失败件全部走 style.css 节点共享骨架段,本组件只留宽度
- * 与独有内部件;选中态由全局 accent halo 承担(原 media-frame outline
- * 已并入)。 */
+ * 与独有内部件;选中态由全局承担(95 号票起白描边 + 白晕;原
+ * media-frame outline 已并入)。 */
 .node {
   width: 280px;
 }
