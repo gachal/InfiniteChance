@@ -245,8 +245,8 @@ components:
 
 - **Shape:** 只有生成对话框发送键是 36px 圆形;其余主按钮 8px 圆角,只换色不改形。界面件上的次要按钮(顶栏「← IP 名」「助手」「收起桌宠」、各面板头部按钮、告警条按钮、灯箱与全景查看层动作钮)是「同底 + `--line-control` 描边」的 8px 圆角方块
 - **Primary:** 白底 #ffffff(`--primary`)+ 墨字 #111214(`--primary-ink`),字重 700;hover 落 `--primary-hover` #e2e2e2
-- **Hover / Focus:** 次要按钮 hover 描边升 `--line-action`。焦点统一走全局 `:focus-visible`(2px 白 outline,offset 2px,只在键盘导航出现);自己压掉全局环、改用描边表焦点的输入件取 `--line-selected` 描边 + 3px `--halo-selected` 外晕。白环压在白底主按钮上时,靠 offset 露出的底色隔开
-- **Ghost / 次级:** 透明底(与所在面板同色)+ `--line-control` 描边 + 次级字色 #a0a0a0,hover 描边升 `--line-action`;危险操作用失败绯文字而非红底
+- **Hover / Focus:** 次要按钮 hover 描边升 `--line-action`。焦点统一走全局 `:focus-visible`(2px 白 outline,offset 2px,只在键盘导航出现);自己压掉全局环、改用描边表焦点的输入件把描边转 `--line-selected`(自带光晕的表单另把光晕转 `--halo-selected`,见 Inputs)。白环压在白底主按钮上时,靠 offset 露出的底色隔开
+- **Ghost / 次级:** 透明底(与所在面板同色)+ `--line-control` 描边 + 次级字色 #a0a0a0,hover 描边升 `--line-action`;危险操作用失败绯文字而非红底。灯箱与全景查看层的动作钮是浮面变体:底保持面板色 0.85、字取亮字 #f0f0f0,不收成透明——圆角与描边档位同款
 - **Disabled:** opacity 0.4 + cursor: not-allowed,不改色
 
 ### Chips
@@ -265,7 +265,7 @@ components:
 ### Inputs / Fields
 
 - **Style:** 深底(surface 同族)+ 1px 白系描边(0.12–0.16 档)+ 8px 圆角,13px 字
-- **Focus:** 描边转 `--line-selected` + 3px `--halo-selected` 外晕,全局 focus-visible 白环兜底
+- **Focus:** 自己压掉全局环、改用描边表焦点的输入件把描边转 `--line-selected`,没写焦点规则的靠全局 `:focus-visible` 白环兜底;3px `--halo-selected` 外晕只在自带光晕的三处表单(登录、角色抽屉、IP 页);全屏编辑层里的字段照旧取该层的类型色
 - **Error / Disabled:** 错误文案用失败绯 #ff8f8f 12px 列在字段下方;禁用 opacity 0.4
 
 ### Navigation
