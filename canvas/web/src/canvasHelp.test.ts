@@ -2,6 +2,8 @@
 // 快捷键纯函数。内容层测试的对象是规范不变量而非具体文案 —— 改文案/加章
 // 只动 canvasHelp.ts,这里保证它不被改破(章末「边界与后续」、块非空、
 // 键位表成对)。组件渲染层不测(无 @vue/test-utils,单用户 YAGNI)。
+// 96 号票增补:左下提示条退役,钉「退役的信息在帮助里有去处」—— 按领域
+// 用语找条目,不钉整句文案。
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -83,6 +85,42 @@ describe('CANVAS_HELP_DOC 结构规范', () => {
     const notes = boundarySection().filter((b): b is Extract<HelpBlock, { kind: 'note' }> => b.kind === 'note')
     expect(notes.length).toBeGreaterThan(0)
     expect(notes.length).toBe(boundarySection().length - 1)
+  })
+})
+
+describe('提示条退役的信息不丢(96 号票)', () => {
+  /** 块里的说明文字(列表取条目;键位表不是操作说明,算空)。 */
+  function proseOf(block: HelpBlock): string[] {
+    if (block.kind === 'list') {
+      return block.items
+    }
+    return block.kind === 'keys' ? [] : [block.text]
+  }
+
+  it('「+ 号连线」在「节点与运行总览」章有操作说明:左接上游、右连下游', () => {
+    // 左下提示条退役后,它开头那条「+ 号连线」既不是快捷键、键位表里也没有
+    // 对应行 —— 必须以说明文字的形式留在讲节点怎么用的那一章。
+    const chapter = CANVAS_HELP_DOC.chapters.find((c) => c.id === 'nodes')
+    expect(chapter, '缺章 nodes').toBeDefined()
+    const explains = (chapter?.blocks ?? []).filter((b) =>
+      proseOf(b).some((text) => text.includes('左接上游') && text.includes('右连下游')),
+    )
+    expect(explains.length).toBeGreaterThan(0)
+  })
+
+  it('连线说明不塞进键位表冒充快捷键', () => {
+    const keyLabels = keysSection()
+      .flatMap((b) => (b.kind === 'keys' ? b.entries : []))
+      .map((row) => `${row.keys}${row.label}`)
+    expect(keyLabels.length).toBeGreaterThan(0)
+    expect(keyLabels.join('\n')).not.toContain('连线')
+  })
+
+  it('工具岛「+」是同一份菜单的第二个入口:帮助里查得到它', () => {
+    // 添加节点从此不止右键一条路;帮助若只提右键,读的人不知道左缘那枚
+    // 白圆「+」是干什么的、从那里加的节点落在哪。
+    const all = CANVAS_HELP_DOC.chapters.flatMap((c) => c.blocks).flatMap(proseOf)
+    expect(all.some((text) => text.includes('工具岛'))).toBe(true)
   })
 })
 
