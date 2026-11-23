@@ -1,0 +1,63 @@
+// 95 号票(画布中性化:配色去蓝 + 白主操作)节点卡与全屏层的行为边界钉。
+// 组件无挂载测试,按 GroupNode.test.ts / GenerationComposer.panel.test.ts 的
+// 源码断言范式读 <style> 块钉规则 —— tsc/构建过 ≠ 样式存在。只钉行为边界,
+// 不逐行钉换色:逐行换色以票的附表为准,全仓库的 accent 清点由收口环节的
+// 树级钉承担。改这些边界必须连本钉同改。
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+/** 读组件源码的 <style> 块:钉的是规则,模板与脚本里的同名字串不算数。 */
+function styleOf(path: string): string {
+  const source = readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+  const start = source.indexOf('<style')
+  expect(start, `组件没有 <style> 块:${path}`).toBeGreaterThan(-1)
+  return source.slice(start, source.indexOf('</style>', start))
+}
+
+/** 摘顶层 CSS 规则段(行首选择器到第一个 `}`):行首锚定,避开注释与
+ * 复合选择器里的同名字串。 */
+function cssRule(style: string, selector: string): string {
+  const start = style.indexOf(`\n${selector} {`)
+  expect(start, `规则不存在:${selector}`).toBeGreaterThan(-1)
+  return style.slice(start, style.indexOf('}', start))
+}
+
+/** 行首选择器的出现次数(查重复规则用)。 */
+function ruleCount(style: string, selector: string): number {
+  return style.split(`\n${selector} {`).length - 1
+}
+
+/** [源码路径, 同卡是否有 `.action:hover:not(:disabled)` 白字规则]。全景
+ * 节点有这条规则且权重高于 `.action.primary`,悬停态须把字色钉回墨色;
+ * 另两卡没有竞争规则,不需要。 */
+const PRIMARY_ACTIONS: Array<[string, boolean]> = [
+  ['./nodes/AudioNode.vue', false],
+  ['./nodes/VoiceNode.vue', false],
+  ['./nodes/PanoramaNode.vue', true],
+]
+
+describe('主操作面 = 白底墨字(95 号票:--primary 一族由 style.css 定义)', () => {
+  const PRIMARY_HOVER = '.action.primary:hover:not(:disabled)'
+
+  describe.each(PRIMARY_ACTIONS)('%s 的 .action.primary', (path, hasPlainHover) => {
+    const style = styleOf(path)
+
+    it('底走 --primary、字走 --primary-ink,不再借工作灯蓝', () => {
+      const rule = cssRule(style, '.action.primary')
+      expect(rule.includes('background: var(--primary)')).toBe(true)
+      expect(rule.includes('color: var(--primary-ink)')).toBe(true)
+      expect(rule.includes('--accent')).toBe(false)
+    })
+
+    it('悬停底走 --primary-hover;字色钉回墨色仅在有白字竞争规则时声明', () => {
+      const rule = cssRule(style, PRIMARY_HOVER)
+      expect(rule.includes('background: var(--primary-hover)')).toBe(true)
+      expect(rule.includes('color: var(--primary-ink)')).toBe(hasPlainHover)
+    })
+
+    it('悬停规则只有一条(裁决 #16:全景节点的重复规则已并)', () => {
+      expect(ruleCount(style, PRIMARY_HOVER)).toBe(1)
+    })
+  })
+})
