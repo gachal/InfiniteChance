@@ -9,7 +9,8 @@
 // 结构(顶部动作行 → 大留白输入区 → 底部 meta 行),参数收纳为「参数摘要
 // 按钮 + 弹出面板」(模式段/比例/分辨率/背景/风格/时长),成本预估收成
 // meta 行 ¥ 胶囊;展开 toggle 与面板开合的状态由编辑器持有(placement
-// 估高与 Esc 浮层退栈同步消费)。
+// 估高与 Esc 浮层退栈同步消费)。95 号票:壳体补回 1px 外缘(协议收窄为
+// 「面板内控件无边框」),发送键与选中态换白系主操作。
 import { computed, nextTick, ref, watch } from 'vue'
 
 import type { ModelPriceSummary } from '@infinitechance/api'
@@ -1108,12 +1109,12 @@ function ratioShapeStyle(value: string): Record<string, string> {
 </template>
 
 <style scoped>
-/* 90 号票无边框协议:填充代描边 —— 更实的面板填充靠色差与画布断开,外
-   描边退役(89 号票底部 hairline 分组一并收编),投影弱化为单层极淡
-   (悬浮层在密集线稿上仍需一点断开,不全去);内部控件同语言:wash 填充
-   代描边,无内部分割线。meta 行下拉/参数摘要与 textarea 更进一步收编容器
-   底色(transparent 静默融合),hover 才显常色 wash-soft;chips 族与浮层
-   (参数面板、分段、比例 tile、设定图 chips)仍走 wash 静默底。 */
+/* 95 号票:壳体补回 1px line-control 外缘(浮层壳一律有描边),90 号票的
+   Don't 随之收窄为「面板内控件无边框」—— 更实的面板填充、无内部分割线、
+   投影弱化为单层极淡(悬浮层在密集线稿上仍需一点断开,不全去)全部照旧。
+   内部控件同语言:wash 填充代描边。meta 行下拉/参数摘要与 textarea 更进
+   一步收编容器底色(transparent 静默融合),hover 才显常色 wash-soft;
+   chips 族与浮层(参数面板、分段、比例 tile、设定图 chips)仍走 wash 静默底。 */
 .composer {
   position: absolute;
   z-index: var(--z-canvas-float);
@@ -1122,6 +1123,7 @@ function ratioShapeStyle(value: string): Record<string, string> {
   gap: var(--sp-sm);
   padding: var(--sp-md);
   background: rgba(var(--surface-panel-rgb), 0.98);
+  border: 1px solid var(--line-control);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-control);
   box-sizing: border-box;
@@ -1673,8 +1675,8 @@ textarea::placeholder {
   height: 36px;
   border: none;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
@@ -1691,8 +1693,8 @@ textarea::placeholder {
    只在真指针环境生效,触屏不表演(89 号票微动效保留)。 */
 @media (hover: hover) and (pointer: fine) {
   .send:hover:not(:disabled) {
-    background: var(--accent-soft);
-    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.35);
+    background: var(--primary-hover);
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
     transform: translateY(-1px);
   }
 }
@@ -1730,6 +1732,8 @@ textarea::placeholder {
   max-height: 420px;
   overflow-y: auto;
   background: rgba(var(--surface-raised-rgb), 0.98);
+  /* 95 号票:浮层壳补 1px 外缘(与对话框壳同档);面板内控件照旧无描边。 */
+  border: 1px solid var(--line-control);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-dialog);
   animation: composer-in var(--dur-fast) var(--ease);
