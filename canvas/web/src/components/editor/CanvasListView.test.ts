@@ -88,7 +88,7 @@ describe('CanvasListView 卡片(97 号票:纯展示)', () => {
     expect(source.includes('class="card"')).toBe(true)
     expect(source.includes(`@click="emit('select', card.id)"`)).toBe(true)
     expect(source.includes(':title="card.text || undefined"')).toBe(true)
-    // 模板里的 button 一律显式 type="button"(不落在表单里也不冒泡成提交键)。
+    // 模板里的 button 一律显式 type="button"(缺省会落成提交键)。
     const buttons = source.match(/<button\b/g) ?? []
     expect(buttons.length).toBeGreaterThan(0)
     expect(source.match(/type="button"/g)).toHaveLength(buttons.length)
