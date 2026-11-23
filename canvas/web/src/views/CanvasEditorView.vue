@@ -4897,16 +4897,22 @@ function insertAsset(a: AssetRecord): void {
 
 // ---- 生成记录面板的动作(28 号票)----
 
-/** 点记录行:画布平移定位并选中绑定节点;节点已被删(node_id 悬空)时静默
- * 降级为无操作,不报错。 */
-function locateRecordTask(task: CanvasTask): void {
-  const node = findNode(task.node_id)
+/** 按节点 id 定位:画布平移到该节点并把它设为唯一选中(缩放钳在至多
+ * 1.2);节点已被删时静默降级为无操作,不报错。生成记录「定位」(28 号票)
+ * 与列表视图点卡片(97 号票)共用这一个函数,行为完全同款。 */
+function locateNode(nodeId: string): void {
+  const node = findNode(nodeId)
   if (!node) {
     return
   }
   removeSelectedNodes(getSelectedNodes.value)
   addSelectedNodes([node])
-  void fitView({ nodes: [task.node_id], padding: 1, maxZoom: 1.2, duration: 300 })
+  void fitView({ nodes: [nodeId], padding: 1, maxZoom: 1.2, duration: 300 })
+}
+
+/** 点记录行:定位并选中任务绑定的节点(node_id 悬空时无操作)。 */
+function locateRecordTask(task: CanvasTask): void {
+  locateNode(task.node_id)
 }
 
 /** 记录行「插入画布」:成功节点已删或想再放一份时,以素材内容寻址引用落
