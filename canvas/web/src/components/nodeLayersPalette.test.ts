@@ -86,6 +86,16 @@ describe('次要按钮 = 同底 + 控件描边的 8px 方块,悬停升档(95 号
     expect(cssRule(style, '.help-close').includes('border: 1px solid var(--line-control)')).toBe(true)
     expect(cssRule(style, '.help-close:hover').includes('border-color: var(--line-action)')).toBe(true)
   })
+
+  it('全景查看层动作钮(返回 / 关闭 / 截图):8px 圆角 + --line-control 描边,悬停升 --line-action', () => {
+    const style = styleOf('./PanoramaViewer.vue')
+    const rule = cssRule(style, '.viewer-btn')
+    expect(rule.includes('border-radius: var(--r-md)')).toBe(true)
+    expect(rule.includes('border: 1px solid var(--line-control)')).toBe(true)
+    expect(cssRule(style, '.viewer-btn:hover').includes('border-color: var(--line-action)')).toBe(true)
+    // 取景比例下拉是输入件:1px 描边照旧,不在次要按钮的收形范围内。
+    expect(cssRule(style, '.viewer-ratio select').includes('border: 1px solid var(--line-control)')).toBe(true)
+  })
 })
 
 describe('编辑层顶栏「返回」钮:悬停描边压过同栏的类型色钮(95 号票)', () => {

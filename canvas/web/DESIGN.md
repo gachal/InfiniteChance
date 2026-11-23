@@ -243,7 +243,7 @@ components:
 
 ### Buttons
 
-- **Shape:** 只有生成对话框发送键是 36px 圆形;其余主按钮 8px 圆角,只换色不改形。界面件上的次要按钮(顶栏「← IP 名」「助手」「收起桌宠」、各面板头部按钮、告警条按钮、灯箱动作钮)是「同底 + `--line-control` 描边」的 8px 圆角方块
+- **Shape:** 只有生成对话框发送键是 36px 圆形;其余主按钮 8px 圆角,只换色不改形。界面件上的次要按钮(顶栏「← IP 名」「助手」「收起桌宠」、各面板头部按钮、告警条按钮、灯箱与全景查看层动作钮)是「同底 + `--line-control` 描边」的 8px 圆角方块
 - **Primary:** 白底 #ffffff(`--primary`)+ 墨字 #111214(`--primary-ink`),字重 700;hover 落 `--primary-hover` #e2e2e2
 - **Hover / Focus:** 次要按钮 hover 描边升 `--line-action`。焦点统一走全局 `:focus-visible`(2px 白 outline,offset 2px,只在键盘导航出现);自己压掉全局环、改用描边表焦点的输入件取 `--line-selected` 描边 + 3px `--halo-selected` 外晕。白环压在白底主按钮上时,靠 offset 露出的底色隔开
 - **Ghost / 次级:** 透明底(与所在面板同色)+ `--line-control` 描边 + 次级字色 #a0a0a0,hover 描边升 `--line-action`;危险操作用失败绯文字而非红底
