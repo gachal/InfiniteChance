@@ -160,6 +160,22 @@ describe('ToolRail 工具岛(96 号票)', () => {
     expect(style).not.toMatch(/aria-pressed|\.is-(?:open|on|active)/)
   })
 
+  it('上传键带 uploading 入参:上传进行中是原生 disabled(右键菜单「上传」条目同款), hover 也不再提亮', () => {
+    // 实拍登记:上传进行中再点一次会唤起第二个文件对话框,那个文件被
+    // onUploadChange 的在途守卫静默丢弃——入口本身要禁掉。
+    const props = railSource.match(/defineProps<\{([\s\S]*?)\}>\(\)/)?.[1] ?? ''
+    expect(props).toMatch(/\buploading: boolean/)
+    const upload = buttonTags()[3] ?? ''
+    expect(attr(upload, 'aria-label')).toBe('上传')
+    expect(upload).toContain(':disabled="uploading"')
+    const disabled = cssRule('.rail-key:disabled {')
+    expect(disabled).toContain('opacity: 0.4')
+    expect(disabled).toContain('cursor: not-allowed')
+    // 提亮只在可用时发生:禁用态不响应 hover。
+    expect(cssRule('.rail-key:hover:not(:disabled) {')).toContain('background: var(--wash-soft)')
+    expect(style).not.toMatch(/\n\.rail-key:hover \{/)
+  })
+
   it('白圆「+」带主按钮微动效:hover 上步 1px、按下回沉 0.985,时长走 150 / 90 两档 token,只在真指针环境生效', () => {
     // transform 的过渡必须挂在按钮基形上:transition 是简写,写进 .rail-plus
     // (0,1,0)会被 .tool-rail button(0,1,1)的那条 transition 整体压掉。

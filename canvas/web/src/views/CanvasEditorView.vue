@@ -5577,11 +5577,13 @@ function backToList(): void {
       <!-- 96 号票:工具岛 —— 创建与面板的常驻入口(组件内部 absolute 定位、领
            --z-canvas-float)。三键接右键菜单「面板」段的同一批处理函数(toggle
            语义,右缘面板互斥照旧);「+」经 onToolRailPlus 开同一份菜单,自这里
-           添加的节点落视口中心。加载遮罩在时不渲染:遮罩本就挡着画布交互,
+           添加的节点落视口中心。上传进行中上传键禁用,接的是右键菜单「上传」
+           条目用的同一个 uploading。加载遮罩在时不渲染:遮罩本就挡着画布交互,
            岛浮到它上面会让加载途中添加的节点被随后的整图覆盖吞掉。97 号票:
            列表视图下不渲染(藏而不关)。 -->
       <ToolRail
         v-if="!loading && !listView"
+        :uploading="uploading"
         @plus="onToolRailPlus"
         @toggle-assets="toggleAssetPanel"
         @toggle-records="toggleRecordsPanel"

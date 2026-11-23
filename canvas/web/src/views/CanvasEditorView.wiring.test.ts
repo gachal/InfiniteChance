@@ -113,6 +113,17 @@ describe('工具岛挂进画布区(96 号票)', () => {
     expect([...markup.matchAll(/ref="uploadInputEl"/g)]).toHaveLength(1)
   })
 
+  it('上传进行中上传键禁用:工具岛接的是右键菜单「上传」条目用的同一个 uploading 状态', () => {
+    // 实拍登记:右键菜单那条在上传中禁用,工具岛这条不禁 —— 第二个文件会被
+    // onUploadChange 的在途守卫静默丢弃。两个入口读同一个状态。
+    expect(bindings(openTag('ToolRail'))).toEqual({ uploading: 'uploading' })
+    expect(openTag('CanvasContextMenu')).toContain(':uploading="uploading"')
+    // 组件声明的每个 prop 都有绑定,不多不少。
+    expect(Object.keys(bindings(openTag('ToolRail'))).sort()).toEqual(
+      declaredProps(toolRailSource).map(camelToKebab).sort(),
+    )
+  })
+
   it('加载遮罩在时不渲染:遮罩本就挡住画布,岛不浮到它上面去', () => {
     // 97 号票起条件是「!loading 且不在列表视图」的合取,这里只钉加载守卫在前。
     expect(openTag('ToolRail')).toMatch(/v-if="!loading(?:\s|")/)
