@@ -5820,11 +5820,6 @@ function backToList(): void {
         @change="onUploadChange"
       >
     </div>
-
-    <!-- 76 号票:底部工具栏退场,左下快捷键提示行保留(位置不动)。 -->
-    <footer class="hintbar">
-      <span class="hint">+ 号连线(左接上游、右连下游);F 回全景;⌘Z 撤销;⌘G 框选成组;Enter 在对话框直接发送;? 画布帮助。</span>
-    </footer>
   </div>
 </template>
 
@@ -5836,28 +5831,10 @@ function backToList(): void {
 }
 
 /* 顶栏/横幅/轻提示样式已随组件拆分迁出(58 号票阶段一):
-   CanvasTopbar / EditorAlerts / EditorToast;底部工具栏 76 号票退场,
-   左下快捷键提示行(.hintbar)保留原 toolbar 的 hint 段形态。 */
+   CanvasTopbar / EditorAlerts / EditorToast;底部工具栏 76 号票退场。 */
 
-/* 快捷键提示行:原 toolbar 的位置与省略行为原样保留(底部整行、左对
-   齐,窄窗单行省略把空间让回画布)。 */
-.hintbar {
-  display: flex;
-  padding: 10px 20px;
-  border-top: 1px solid var(--line-section);
-  background: rgba(var(--surface-panel-rgb), 0.9);
-}
-
-.hint {
-  color: var(--text-muted);
-  font-size: var(--fs-body);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* 画布区是 .editor 纵向 flex 里唯一的伸缩项:左下快捷键提示条 96 号票退役
+   (键位速查在帮助浮层)后高度自然长回,不另写高度规则。 */
 .canvas-wrap {
   position: relative;
   flex: 1;

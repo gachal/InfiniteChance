@@ -326,3 +326,19 @@ describe('右下缩放控件与交互锁退役(96 号票)', () => {
     expect(pkg.devDependencies).not.toHaveProperty('@vue-flow/controls')
   })
 })
+
+describe('左下快捷键提示条退役(96 号票)', () => {
+  it('canvas/web/src 里不再有 hintbar;视图样式里不再有 .hint 规则', () => {
+    expect(filesWith('hintbar')).toEqual([])
+    const viewStyle = viewSource.slice(viewSource.indexOf('<style scoped>'))
+    expect(viewStyle).not.toMatch(/\n\.hint \{/)
+  })
+
+  it('删条即长回:模板里没有 <footer>,也不靠高度规则去补那一条的高度', () => {
+    expect(markup).not.toMatch(/<footer\b/)
+    // 画布区是 .editor 纵向 flex 里唯一的伸缩项,提示条删掉后自然长回。
+    const rule = viewSource.slice(viewSource.indexOf('\n.canvas-wrap {'))
+    expect(rule.slice(0, rule.indexOf('}'))).toContain('flex: 1;')
+    expect(viewSource).not.toMatch(/height:\s*calc\([^)]*\d+px/)
+  })
+})
