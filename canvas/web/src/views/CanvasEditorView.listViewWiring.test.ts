@@ -349,3 +349,26 @@ describe('Esc 回画布(97 号票,裁决 #4:窗口栈加一支)', () => {
     expect(original).toBeLessThan(escapeBranch.indexOf('if (groupDrawActive.value) {'))
   })
 })
+
+describe('来回切换视口不变(97 号票)', () => {
+  it('切视图不调 fitView、不碰视口:视口靠 vue-flow 自己的状态原样留着', () => {
+    const enter = fnSource('setListView')
+    expect(enter).not.toMatch(/\b(?:fitView|fitToView|setViewport|setCenter|zoomIn|zoomOut|zoomTo)\b/)
+    expect(enter).not.toMatch(/\bviewport\b/)
+  })
+
+  it('<VueFlow> 不卸载不隐藏:没有 v-if / v-show,也没有按视图切换的 class / style 绑定', () => {
+    const tag = openTag('VueFlow')
+    expect(tag).not.toMatch(/\bv-if=|\bv-show=|\bv-else/)
+    expect(tag).not.toContain(':style')
+    expect(tag).not.toContain(':class')
+  })
+
+  it('画布的尺寸规则不带显示开关:藏成 display: none 会让视口 helper 退化成空操作', () => {
+    const style = viewSource.slice(viewSource.indexOf('<style scoped>'))
+    expect(style).not.toMatch(/\.flow[^{]*\{[^}]*display:\s*none/)
+    const start = style.indexOf('\n.flow {')
+    expect(start).toBeGreaterThan(-1)
+    expect(style.slice(start, style.indexOf('}', start))).toContain('height: 100%;')
+  })
+})
