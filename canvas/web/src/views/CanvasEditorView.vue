@@ -5270,7 +5270,11 @@ function backToList(): void {
       </div>
       <!-- 97 号票:删除键在列表视图下传 null —— vue-flow 在 document 上监听
            Backspace、会删掉被盖住的选中节点;null 让它的按键过滤器恒假,回
-           画布显式写回 'Backspace'。 -->
+           画布显式写回 'Backspace'。列表视图下整棵画布置 inert:被盖住的节点
+           仍可聚焦 —— Tab 会走进看不见的节点、回车触发它们身上的动作,WebKit
+           上点按钮不移焦点、焦点还会留在节点里的输入框里接着写。inert 只掐
+           交互与焦点,不改尺寸与显示(视口 helper 不受影响);文档级按键监听
+           不受它管,所以删除键仍要上面那条守卫。 -->
       <VueFlow
         class="flow"
         :min-zoom="ZOOM_MIN"
@@ -5278,6 +5282,7 @@ function backToList(): void {
         :nodes-connectable="false"
         :elements-selectable="!connecting && !groupDrawActive"
         :delete-key-code="listView ? null : 'Backspace'"
+        :inert="listView"
         @nodes-change="onFlowNodesChange"
       >
         <Background :gap="24" />

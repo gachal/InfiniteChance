@@ -372,3 +372,9 @@ describe('来回切换视口不变(97 号票)', () => {
     expect(style.slice(start, style.indexOf('}', start))).toContain('height: 100%;')
   })
 })
+
+describe('被盖住的画布不接键盘焦点(97 号票:裁决 #3 的同类补丁)', () => {
+  it('<VueFlow> 在列表视图下置 inert:Tab 与输入进不了被盖住的节点(WebKit 上点按钮不移焦点,焦点会留在节点里的输入框)', () => {
+    expect(openTag('VueFlow')).toContain(':inert="listView"')
+  })
+})
