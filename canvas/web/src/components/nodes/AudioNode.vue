@@ -1051,8 +1051,7 @@ select.field option {
   font-size: var(--fs-micro);
 }
 
-/* 中性动作钮:字落次级字色(95 号票:原预估灰蓝 token 退役,成本是信息
-   不是警报——成本文案另见 .estimate)。 */
+/* 中性动作钮:字落次级字色(95 号票:原预估灰蓝 token 退役,并入次级字)。 */
 .action {
   border: none;
   border-radius: var(--r-md);
