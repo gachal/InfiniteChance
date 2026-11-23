@@ -230,30 +230,19 @@ describe('列表视图下不渲染:小地图 / 工具岛 / 视图胶囊条(97 �
   })
 })
 
-describe('列表视图下不渲染:桌宠 / 生成对话框 / 右缘面板(97 号票:藏而不关)', () => {
+describe('列表视图下不渲染:桌宠 / 生成对话框 / 没有在途状态的右缘面板(97 号票:藏而不关)', () => {
+  // 助手面板与素材挑选链有在途状态,进列表时保留挂载、只隐藏(见下一个 describe);
+  // 这几件没有,维持 v-if。
   it.each([
     ['桌宠', 'CanvasPet', '!petCollapsed && !assistantPanelOpen'],
     ['生成对话框', 'GenerationComposer', 'composerVisible'],
     ['素材面板', 'AssetPanel', 'assetPanelOpen'],
     ['生成记录面板', 'GenerationRecordsPanel', 'recordsPanelOpen'],
-    ['助手面板', 'AssistantPanel', 'assistantPanelOpen'],
     ['Agent 历史面板', 'AgentHistoryPanel', 'historyNode'],
   ] as const)('%s:原开关态原样留在条件里,叠上 !listView', (_name, component, openState) => {
     expect(conditionOf(openTag(component))).toBe(`${openState} && !listView`)
-  })
-
-  it('素材挑选链:7 个 AssetPicker 分支各自带上 !listView(漏一支,那一支的挑选面板就会浮到列表上)', () => {
-    const pickers = tagsOf('AssetPicker')
-    expect(pickers).toHaveLength(7)
-    expect(pickers.map(conditionOf)).toEqual([
-      'composerPickerOpen && !listView',
-      'pickerNode && !listView',
-      'levelPickerNode && !listView',
-      'voicePickerNode && !listView',
-      'coverPickerNode && !listView',
-      'relyricPickerNode && !listView',
-      'panoramaPickerNode && !listView',
-    ])
+    // 「不渲染」就是 v-if:这几件不许顺手改成 v-show(藏而不关只对在途状态让步)。
+    expect(openTag(component)).not.toContain('v-show=')
   })
 
   it('藏而不关:进列表不改任何面板与挑选态的开关,回画布即恢复', () => {
@@ -261,6 +250,85 @@ describe('列表视图下不渲染:桌宠 / 生成对话框 / 右缘面板(97 �
     expect(enter).not.toContain('closeAllSidePanels')
     expect(enter).not.toMatch(/\b(?:assetPanelOpen|recordsPanelOpen|assistantPanelOpen|composerPickerOpen)\.value = false/)
     expect(enter).not.toMatch(/\b(?:historyNodeId|pickerNodeId|levelPickerNodeId|voicePickerNodeId|coverPickerNodeId|relyricPickerNodeId|panoramaPickerNodeId)\.value = ''/)
+  })
+
+  it('全模板的 && !listView 恰好 8 处:小地图、工具岛、胶囊条、桌宠、生成对话框与三块面板', () => {
+    // 助手面板与挑选链改走 v-show 后留下的就是这 8 处;多一处少一处都说明有
+    // 挂载点被悄悄挪了类。
+    const holders = [...markup.matchAll(/<[A-Za-z][\w.-]*\b[^>]*&& !listView[^>]*>/g)].map((m) =>
+      m[0].match(/^<([\w.-]+)/)?.[1],
+    )
+    expect(holders).toEqual([
+      'div',
+      'ToolRail',
+      'ViewDock',
+      'CanvasPet',
+      'GenerationComposer',
+      'AssetPanel',
+      'GenerationRecordsPanel',
+      'AgentHistoryPanel',
+    ])
+  })
+})
+
+describe('有在途状态的浮面进列表时保留挂载、只隐藏(评审修复:藏而不关)', () => {
+  const assistantSource = read('../components/AssistantPanel.vue')
+  const pickerSource = read('../components/AssetPicker.vue')
+
+  /** 组件根模板的第一个标签(v-show 要落到根元素上,根不能是 Teleport 或片段)。 */
+  function templateRootTag(source: string): string {
+    const open = source.indexOf('>', source.indexOf('<template>'))
+    return /^<([A-Za-z][\w.-]*)/.exec(source.slice(open + 1).trimLeft())?.[1] ?? ''
+  }
+
+  it('助手面板:v-if 仍是它的开关态,叠 v-show="!listView" 只隐藏——输入草稿、在途流与待确认卡切到列表不丢', () => {
+    // 这三样都住在组件自己的 ref 里(input / streaming / pending),v-if 卸载即散;
+    // 且挂载即续会话(restoreSession)—— 每次回画布重挂都会再走一遍会话恢复。
+    const tag = openTag('AssistantPanel')
+    expect(conditionOf(tag)).toBe('assistantPanelOpen')
+    expect(tag).toContain('v-show="!listView"')
+    // v-show 落在根元素上:根是单个 <aside>,不是 Teleport、不是多根片段。
+    expect(templateRootTag(assistantSource)).toBe('aside')
+    expect(assistantSource).not.toMatch(/<teleport\b/i)
+    for (const state of ['const input = ref(', 'const streaming = ref(', 'const pending = ref<']) {
+      expect(assistantSource, state).toContain(state)
+    }
+  })
+
+  it('素材挑选链:7 个 AssetPicker 整条包在一层 v-show="!listView" 里,分支条件回到各自的开关态', () => {
+    // 多选的勾选集(checked)住在挑选器组件内存里,组件卸载即散(85 号票 A2)。
+    // 一层包裹盖住整条 v-if / v-else-if 链:漏包一支在结构上不可能。
+    expect(pickerSource).toContain('const checked = ref(new Map<')
+    const first = markup.indexOf('<AssetPicker')
+    const wrapStart = markup.lastIndexOf('<div', first)
+    const wrapEnd = markup.indexOf('>', wrapStart)
+    const wrapper = markup.slice(wrapStart, wrapEnd + 1)
+    expect(wrapper).toContain('class="picker-chain"')
+    expect(wrapper).toContain('v-show="!listView"')
+    expect(wrapper).not.toMatch(/\bv-if=|\bv-else/)
+    // 包裹层里只有这 7 支(都是自闭合标签),第一个 </div> 就是包裹层自己的收尾。
+    const inner = markup.slice(wrapEnd + 1, markup.indexOf('</div>', wrapEnd))
+    expect(inner.match(/<AssetPicker\b/g)).toHaveLength(7)
+    expect(inner).not.toMatch(/<(?!\/?AssetPicker\b)[A-Za-z]/)
+    expect(tagsOf('AssetPicker').map(conditionOf)).toEqual([
+      'composerPickerOpen',
+      'pickerNode',
+      'levelPickerNode',
+      'voicePickerNode',
+      'coverPickerNode',
+      'relyricPickerNode',
+      'panoramaPickerNode',
+    ])
+    // 包裹层收在它之后第一个标签 = 全屏编辑层(那些层不加守卫,不能被裹进来)。
+    expect(markup.slice(markup.indexOf('</div>', wrapEnd))).toMatch(/^<\/div>\s*<PrevizEditorLayer\b/)
+  })
+
+  it('全模板的 v-show="!listView" 恰好 2 处:助手面板与挑选链的包裹层', () => {
+    expect(
+      [...markup.matchAll(/<[A-Za-z][\w.-]*\b[^>]*v-show="!listView"[^>]*>/g)].map((m) =>
+        (m[0].match(/class="([^"]*)"/) ?? [])[1] ?? m[0].match(/^<([\w.-]+)/)?.[1],
+      ),
+    ).toEqual(['AssistantPanel', 'picker-chain'])
   })
 })
 
