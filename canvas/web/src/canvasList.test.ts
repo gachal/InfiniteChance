@@ -137,7 +137,7 @@ describe('类型筛选(97 号票)', () => {
   })
 })
 
-describe('文字回落链(97 号票:标题类字段 → prompt 首行 → voice_prompt 首行 → Agent text 首行 → 留空)', () => {
+describe('文字回落链(97 号票:标题类字段 → prompt 首行 → voice_prompt 首行 / 音频 text 首行 → Agent text 首行 → 留空)', () => {
   it('图片节点取 prompt', () => {
     expect(cardOf('image', { url: '', prompt: '一只猫' })?.text).toBe('一只猫')
   })
@@ -157,6 +157,26 @@ describe('文字回落链(97 号票:标题类字段 → prompt 首行 → voice_
 
   it.each(['video', 'audio'] as const)('%s 节点与图片同取 prompt 首行', (type) => {
     expect(cardOf(type, { asset_id: 0, prompt: '一段配乐\n轻快' })?.text).toBe('一段配乐')
+  })
+
+  it('音频节点没有 prompt(如 tts 来源)→ 回落 text 首行:它是用户敲的台词,与 Agent 的 text 同类', () => {
+    const card = cardOf('audio', { asset_id: 0, source: 'tts', text: '这是台词的第一行\n第二句' })
+    expect(card?.text).toBe('这是台词的第一行')
+  })
+
+  it('音频节点 prompt 空白(算没有)→ 同样回落 text 首行', () => {
+    const card = cardOf('audio', { asset_id: 0, prompt: ' \n ', text: '黄昏的海边,浪声\n远处有汽笛' })
+    expect(card?.text).toBe('黄昏的海边,浪声')
+  })
+
+  it('音频节点有 prompt 时 prompt 优先,text 不抢', () => {
+    const card = cardOf('audio', { asset_id: 0, prompt: '一段轻快的配乐', text: '不该出现的台词' })
+    expect(card?.text).toBe('一段轻快的配乐')
+  })
+
+  it('音频节点 prompt 与 text 都没有(或全空白)→ 留空', () => {
+    expect(cardOf('audio', { asset_id: 0 })?.text).toBe('')
+    expect(cardOf('audio', { asset_id: 0, text: ' \n ' })?.text).toBe('')
   })
 
   it.each<[CanvasNodeType, CanvasNodeData, string]>([
