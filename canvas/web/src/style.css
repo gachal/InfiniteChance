@@ -71,7 +71,8 @@
 
   /* 基础过渡包(86 号票对齐 skill 节奏):面板滑入/浮层出现用 slow,
      控件 hover 用 fast(150 in),hover 收回用 out(120),按下用 press(90);
-     图像缩放(封面海报呼吸)用 image/image-out(600/400);
+     图像缩放(封面海报呼吸)用 image/image-out(600/400);运行态呼吸循环用
+     pulse(1.4s,缓动是对称的 ease-in-out);
      --ease-enter 是入场专用 settle 曲线(skill 的 entrance ease),
      普通过渡仍走 --ease。 */
   --dur-fast: 150ms;
@@ -81,8 +82,10 @@
   --dur-slow: 260ms;
   --dur-image: 600ms;
   --dur-image-out: 400ms;
+  --dur-pulse: 1.4s;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pulse: ease-in-out;
 
   /* 玻璃受光面:顶缘 1px 内高光,深夜玻璃质感的通用一层
      (box-shadow 列表里与其他阴影逗号组合使用) */
@@ -244,7 +247,8 @@
   }
 }
 
-/* 运行态呼吸(任务进行中的节点徽章,1.4s 循环,三节点组件共用) */
+/* 运行态呼吸(节点卡运行 pill 与列表卡状态角标共用;时长与缓动取
+   --dur-pulse / --ease-pulse,声明只在下方「运行态胶囊」一处) */
 @keyframes pulse {
   0%,
   100% {
@@ -395,18 +399,28 @@ body {
   color: var(--danger);
 }
 
-.node.media .working .pill {
-  /* 运行 pill 归一为 accent 胶囊(原三节点只有颜色无形状,仅 AudioNode
-     有胶囊底;89 号票取胶囊为唯一形态)。 */
+/* 运行态胶囊(89 号票把媒体族三节点的运行 pill 归一为 accent 胶囊;95/97 号票
+   评审收编:节点卡运行 pill 与 97 号票列表卡的状态角标共用这一份配方——
+   列表卡取全局类 .run-pill)。衬底分两层写:洗色层(工作灯蓝 wash)固定,
+   底色层缺省透明、透出卡面;列表角标叠在缩略图上,只把底色层换成深色胶囊。 */
+.node.media .working .pill,
+.run-pill {
   border-radius: var(--r-pill);
-  background: rgba(var(--accent-rgb), 0.18);
+  background-color: transparent;
+  background-image: linear-gradient(rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.18));
   color: var(--accent);
   padding: 3px 10px;
   font-size: var(--fs-label);
 }
 
-.node.media[data-task='running'] .pill {
-  animation: pulse 1.4s ease-in-out infinite;
+/* 运行中的呼吸只有这一条规则(媒体族按 data-task、分析节点按 data-state、
+   列表角标按角标自身的 data-status)。reduced-motion 下静止,状态仍由文字承载。 */
+@media (prefers-reduced-motion: no-preference) {
+  .node.media[data-task='running'] .pill,
+  .node[data-state='working'] .pill,
+  .run-pill[data-status='running'] {
+    animation: pulse var(--dur-pulse) var(--ease-pulse) infinite;
+  }
 }
 
 .node.media .failed {

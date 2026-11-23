@@ -131,12 +131,17 @@ describe('CanvasListView 质感(95 号票:浮面描边回归)', () => {
     expect(rule.includes('background: rgba(var(--surface-panel-rgb)')).toBe(true)
   })
 
-  it('状态角标:有角标数据才渲染;在途用工作灯蓝,失败用节点卡失败态同款 token', () => {
+  it('状态角标:有角标数据才渲染;在途外观取全局运行态胶囊 .run-pill(与节点卡运行 pill 同一份配方),失败用节点卡失败态同款 token', () => {
     expect(source.includes('v-if="card.badge"')).toBe(true)
     expect(source.includes(':data-status="card.badge.status"')).toBe(true)
-    const active = cssRule(source, '.badge {')
-    expect(active.includes('rgba(var(--accent-rgb)')).toBe(true)
-    expect(active.includes('color: var(--accent)')).toBe(true)
+    // 洗色层、字色、胶囊形、内边距、标签字号与呼吸都在共享配方里(时长与缓动
+    // 走 token);组件只叠自己的部分——角标浮在缩略图上,底色层换成深色胶囊。
+    expect(source).toContain('class="badge run-pill"')
+    const badge = cssRule(source, '.badge {')
+    expect(badge.includes('background-color: rgba(var(--surface-panel-rgb), 0.92)')).toBe(true)
+    for (const own of ['--accent', 'animation', 'padding:', 'border-radius', 'font-size']) {
+      expect(badge.includes(own), `角标自己声明了 ${own}`).toBe(false)
+    }
     const failed = cssRule(source, ".badge[data-status='failed'] {")
     expect(failed.includes('rgba(var(--danger-rgb)')).toBe(true)
     expect(failed.includes('color: var(--danger)')).toBe(true)
@@ -162,10 +167,11 @@ describe('CanvasListView 边界(97 号票)', () => {
     expect(hardcodedColors(styleBlock(source))).toEqual([])
   })
 
-  it('运行态角标只用 accent 与 accent-rgb:不引用被 95 号票删除的 accent-ink / accent-soft', () => {
-    expect(source.includes('--accent-ink')).toBe(false)
-    expect(source.includes('--accent-soft')).toBe(false)
-    expect(source.includes('--accent-rgb')).toBe(true)
+  it('不自带运行态配方,也不引用被 95 号票删除的 accent-ink / accent-soft:样式块零 --accent、零 pulse', () => {
+    const style = styleBlock(source)
+    expect(style).not.toContain('--accent')
+    expect(style).not.toMatch(/\bpulse\b/)
+    expect(style).not.toContain('ease-in-out')
   })
 })
 

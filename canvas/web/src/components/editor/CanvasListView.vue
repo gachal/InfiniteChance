@@ -142,9 +142,11 @@ function onThumbError(url: string): void {
                 class="text"
               >{{ card.text }}</span>
             </div>
+            <!-- 状态角标:在途外观取全局运行态胶囊 .run-pill(与节点卡运行 pill
+                 同一份配方,呼吸也在那里);失败态是列表自己的变体。 -->
             <span
               v-if="card.badge"
-              class="badge"
+              class="badge run-pill"
               :data-status="card.badge.status"
             >{{ card.badge.label }}</span>
           </button>
@@ -273,19 +275,15 @@ function onThumbError(url: string): void {
   overflow-wrap: anywhere;
 }
 
-/* 状态角标:浮在缩略位右上角。在途 = 工作灯蓝(节点卡运行 pill 同款配方:
-   accent 衬底 + accent 字),失败 = 失败绯(节点卡失败态同款)。衬底压在
-   深色胶囊上 —— 角标叠在缩略图上,纯透明衬底压不住亮图。 */
+/* 状态角标:浮在缩略位右上角。在途 = 工作灯蓝,外观取全局运行态胶囊
+   .run-pill(style.css 的共享配方:洗色层 + 字色 + 胶囊形 + 呼吸);这里只叠
+   角标自己的部分——底色层换成深色胶囊,因为角标压在缩略图上,纯透明衬底
+   压不住亮图。失败 = 失败绯(节点卡失败态同款),是列表自己的变体。 */
 .badge {
   position: absolute;
   top: calc(var(--sp-sm) + var(--sp-xs));
   right: calc(var(--sp-sm) + var(--sp-xs));
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
   background-color: rgba(var(--surface-panel-rgb), 0.92);
-  background-image: linear-gradient(rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.18));
-  color: var(--accent);
-  font-size: var(--fs-label);
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
@@ -294,14 +292,6 @@ function onThumbError(url: string): void {
 .badge[data-status='failed'] {
   background-image: linear-gradient(rgba(var(--danger-rgb), 0.18), rgba(var(--danger-rgb), 0.18));
   color: var(--danger);
-}
-
-/* 生成中的呼吸(全局 pulse,节点卡运行 pill 同款);reduced-motion 下静止,
-   状态仍由角标文字承载。 */
-@media (prefers-reduced-motion: no-preference) {
-  .badge[data-status='running'] {
-    animation: pulse 1.4s ease-in-out infinite;
-  }
 }
 
 /* 空画布:居中一句话 + 主操作「回画布」(空画布上唯一的动作)。 */

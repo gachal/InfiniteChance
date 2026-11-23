@@ -180,7 +180,7 @@ describe('氛围层', () => {
   })
 })
 
-describe('白色只许在 :root 出现字面量(95/97 号票评审修复)', () => {
+describe('95/97 号票评审修复新增的 token', () => {
   // 95 号票换白时,全局焦点环与发送键悬停光晕落成了 :root 之外的白字面量——
   // 两个都没有现成档位(线档最高 0.72,光晕是完整阴影),各给一个语义 token。
   it('--focus-ring 是纯白,--glow-primary 是主按钮悬停的 12px 白光晕', () => {
@@ -189,6 +189,15 @@ describe('白色只许在 :root 出现字面量(95/97 号票评审修复)', () =
     ).toEqual({
       '--focus-ring': '#ffffff',
       '--glow-primary': '0 0 12px rgba(255, 255, 255, 0.35)',
+    })
+  })
+
+  it('--dur-pulse 1.4s / --ease-pulse ease-in-out:运行态呼吸的时长与缓动(组件不得自造)', () => {
+    // 97 号票的列表卡角标自写过 pulse 1.4s ease-in-out;收成共享配方后这两个数
+    // 只活在 :root。
+    expect(tokenTable(['--dur-pulse', '--ease-pulse'])).toEqual({
+      '--dur-pulse': '1.4s',
+      '--ease-pulse': 'ease-in-out',
     })
   })
 })
@@ -203,8 +212,10 @@ describe('全局规则', () => {
     expect(focus).toContain('outline-offset: 2px;')
   })
 
-  it('工作灯蓝只剩运行态:--accent 的出现次数 = 2 条定义 + 3 处运行态(防回流)', () => {
-    // 三处运行态 = 节点卡运行态描边、运行 pill 的底与字;新增交互一律走白系。
-    expect(stripComments(styleSource).match(/--accent/g)?.length).toBe(5)
+  it('工作灯蓝只剩运行态:--accent 的出现次数 = 2 条定义 + 4 处运行态引用(防回流)', () => {
+    // 四处引用 = 节点卡运行态描边 1 + 运行胶囊洗色层 2(一层平涂洗色写成
+    // linear-gradient(同色, 同色),一行里出现两次)+ 运行胶囊字 1;新增交互一律
+    // 走白系。按出现次数数,逐文件的行数清点在 style.palette.test.ts。
+    expect(stripComments(styleSource).match(/--accent/g)?.length).toBe(6)
   })
 })

@@ -133,6 +133,16 @@ describe('焦点环只有全局一处(DESIGN.md:组件不再自写 focus 样式)
   })
 })
 
+describe('运行态呼吸(pulse)只写一份', () => {
+  it('animation: pulse 的声明整棵树只有共享配方那一条,时长与缓动取 token', () => {
+    // 节点卡运行 pill(媒体族与分析节点)与列表卡状态角标同一条规则;agent-tool-pulse
+    // 是另一支关键帧(工具步骤点),不在此列。
+    expect(linesMatching(/animation:\s*pulse\b/)).toEqual([
+      'src/style.css  animation: pulse var(--dur-pulse) var(--ease-pulse) infinite;',
+    ])
+  })
+})
+
 /** 问候两档字级的定义处与唯一消费者。 */
 const GREETING_FILES: ReadonlySet<string> = new Set([
   'src/style.css',
