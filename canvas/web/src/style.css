@@ -12,8 +12,8 @@
     sans-serif;
 
   /* ==== 设计 Token(58 号票地基;86 号票氛围层增补;95 号票换中性炭黑)====
-     同名 token 是对应色值/档位的唯一事实源。阶段二起描边收敛为档位、
-     底纹收敛为四档(DESIGN.md「描边即轮廓规则」);
+     同名 token 是对应色值/档位的唯一事实源。描边与底纹各收敛为四档
+     (DESIGN.md「描边即轮廓规则」);
      rgb 三元组 token 供 rgba(var(--x-rgb), α) 派生透明度用。 */
 
   /* 品牌展示字(86 号票):自托管 Latin 展示字,只用于品牌时刻
@@ -25,7 +25,7 @@
     monospace;
 
   /* 底三层(只作页面底 / 浮面底 / 编辑层底,不直接当面板)。95 号票起是
-     中性炭黑:蓝调只来自这四个底色与下面的文字灰,换值即去蓝。
+     中性炭黑——去蓝就是换掉这几个底色与下面的文字灰,透明度机制不动。
      --bg-navy 沿用旧名,值已是浮面灰——改名要动全站引用,不值当。 */
   --bg-deep: #0f0f0f;
   --bg-deep-rgb: 15, 15, 15;
@@ -138,8 +138,10 @@
   --gold: #d3b571;
   --gold-rgb: 211, 181, 113;
 
-  /* 白系描边三档(「描边即轮廓规则」:0.08 分区 / 0.14 控件边界 /
-     0.28 可点击件;基线 17 档已按语义归档) */
+  /* 白系描边(「描边即轮廓规则」:0.08 分区 / 0.14 控件边界 /
+     0.28 可点击件;基线 17 档已按语义归档)。95 号票加第四档「选中」:
+     节点卡选中描边、端口与复位钮的悬停、输入件焦点描边都取这一档;
+     --halo-selected 是选中态的 2px 外晕(面不是线,单列一个)。 */
   --line-section: rgba(255, 255, 255, 0.08);
   --line-control: rgba(255, 255, 255, 0.14);
   --line-action: rgba(255, 255, 255, 0.28);
@@ -168,7 +170,7 @@
   --shadow-overlay: 0 12px 40px rgba(0, 0, 0, 0.45);
   --shadow-overlay-strong: 0 12px 48px rgba(0, 0, 0, 0.55);
 
-  /* z-index 档位表(十二档,语义唯一;新浮层先来这里领档,不许自造数值) */
+  /* z-index 档位表(十三档,语义唯一;新浮层先来这里领档,不许自造数值) */
   --z-previz-inner: 2;
   --z-connect-preview: 4;
   --z-canvas-loading: 5;
@@ -306,7 +308,8 @@ body {
   /* 89 号票单色卡面骨架:12 个节点组件逐字拷贝的卡面声明收编为全局
      一份——统一深色玻璃卡面 + 白系描边,组件 scoped 只留 width 与
      真正独有的内部件。类型色描边协议(「描边色=这张卡是谁」)自本票
-     退役,颜色只留语义:accent=可交互/运行中/选中,danger=失败。 */
+     退役,颜色只留语义:白=选中,工作灯蓝=运行中,danger=失败
+     (95 号票:选中改白,不再与运行态共用工作灯蓝)。 */
   background: rgba(var(--surface-card-rgb), 0.92);
   border: 1px solid var(--line-control);
   border-radius: var(--r-xl);
@@ -319,8 +322,9 @@ body {
 }
 
 /* ---- 节点共享骨架(89 号票单色画布)----
-   单色词汇表:静止 --line-control / hover --line-action(沿用既有三档,
-   不发明新档)/ 选中与运行 accent / 失败 danger。 */
+   单色词汇表:静止 --line-control / hover --line-action(沿用既有档位,
+   不发明新档)/ 选中 --line-selected + --halo-selected / 运行 工作灯蓝 /
+   失败 danger。 */
 
 /* 标题:全节点统一亮字 600,不再读类型色、不加灯牌点。 */
 .vue-flow__node .node header {
@@ -351,11 +355,11 @@ body {
   border-color: rgba(var(--danger-rgb), 0.6);
 }
 
-/* 选中(全局交互蓝):工作灯照到谁,谁亮。放在 hover 之后——
-   同权重源序后置,既悬停又选中时选中态说话。 */
+/* 选中(95 号票:白描边 + 白晕——工作灯蓝只留给运行态,选中与运行从此可分辨)。
+   放在 hover 之后——同权重源序后置,既悬停又选中时选中态说话。 */
 .vue-flow__node.selected .node {
-  border-color: rgba(var(--accent-rgb), 0.9);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 2px var(--halo-selected);
 }
 
 /* ---- 媒体族共享件(89 号票收编)----
@@ -460,7 +464,8 @@ body {
 }
 
 .port:hover {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  /* 基础态描边已是 action 档,悬停须升选中档才看得见。 */
+  border-color: var(--line-selected);
   color: var(--text-primary);
   /* 89 号票:skill 按钮 step 语义,叠在既有 translateY(-50%) 之上。 */
   transform: translateY(-50%) scale(1.06);
@@ -474,10 +479,11 @@ body {
   right: -13px;
 }
 
-/* 连接态:原点与合法目标描边高亮,非法目标置灰(不可作为连线终点)。 */
+/* 连接态:原点与合法目标描边高亮,非法目标置灰(不可作为连线终点)。
+   原点取白系选中档(95 号票:连线起点不再是蓝),外晕比节点选中态略重。 */
 .vue-flow__node .node.connect-origin {
-  border-color: rgba(var(--accent-rgb), 0.9);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.45);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
 }
 
 .vue-flow__node .node.connect-valid {
@@ -558,10 +564,11 @@ body {
 
 
 /* ---- 键盘可达性(38 号票评审) ----
-   全局 focus-visible:焦点指示只在键盘导航时出现,统一用交互蓝,
-   不依赖各组件自带的 focus 样式。 */
+   全局 focus-visible:焦点指示只在键盘导航时出现,统一用白(95 号票:工作灯蓝
+   降为运行态专用,焦点环不再借它),不依赖各组件自带的 focus 样式。
+   白环压在白底主按钮上时,靠 2px offset 露出的底色隔开,仍可辨。 */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #fff;
   outline-offset: 2px;
   /* 不设 border-radius:现代浏览器 outline 自动跟随元素自身圆角,
      此处覆写会把胶囊按钮在键盘聚焦时压成方角(58 号票阶段二修)。 */
@@ -627,11 +634,11 @@ body {
   display: none;
 }
 
-/* ---- 画布氛围(86 号票)----
-   背景点阵与默认连线随 token 入夜:点阵从 vue-flow 默认亮灰
-   (#81818a)沉为弱字蓝灰、半径略缩;连线从默认亮灰实线沉为蓝灰
+/* ---- 画布氛围(86 号票立,95 号票随 token 转中性)----
+   背景点阵与默认连线跟随弱字灰:点阵从 vue-flow 默认亮灰
+   (#81818a)沉为弱字中性灰、半径略缩;连线从默认亮灰实线沉为灰
    1.5px——线是骨架不是主角;选中边从 core 默认 #555(暗底隐形)
-   升为工作灯蓝(选择 = 可交互态,只在值班时亮)。
+   升为白系选中档(选择 = 白,与节点选中同一词汇)。
    全部零模板改动(86 号票定案),靠 main.ts 的导入顺序压过 core 默认。 */
 .vue-flow__background circle {
   fill: rgba(var(--text-muted-rgb), 0.32);
@@ -647,5 +654,5 @@ body {
 .vue-flow__edge.selected .vue-flow__edge-path,
 .vue-flow__edge:focus .vue-flow__edge-path,
 .vue-flow__edge:focus-visible .vue-flow__edge-path {
-  stroke: rgba(var(--accent-rgb), 0.9);
+  stroke: var(--line-selected);
 }

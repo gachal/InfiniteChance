@@ -179,3 +179,19 @@ describe('氛围层', () => {
     expect(rootBlock(styleSource)).toContain('--noise-tile:')
   })
 })
+
+describe('全局规则', () => {
+  it(':focus-visible 焦点环是 2px 白、offset 2px', () => {
+    const focus = stripComments(cssRule(styleSource, ':focus-visible')).replace(
+      /\s+/g,
+      ' ',
+    )
+    expect(focus).toContain('outline: 2px solid #fff;')
+    expect(focus).toContain('outline-offset: 2px;')
+  })
+
+  it('工作灯蓝只剩运行态:--accent 的出现次数 = 2 条定义 + 3 处运行态(防回流)', () => {
+    // 三处运行态 = 节点卡运行态描边、运行 pill 的底与字;新增交互一律走白系。
+    expect(stripComments(styleSource).match(/--accent/g)?.length).toBe(5)
+  })
+})
