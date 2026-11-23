@@ -5,8 +5,8 @@
 // 改结构必须连本钉同改;89 号票 hints 钉(GenerationComposer.hints.test.ts)
 // 的提示行文案与出口不受本票影响,两钉并存。
 // 95 号票:90 号票的无边框协议收窄为「面板内控件无边框」——壳体补回 1px
-// 外缘、主操作换白底,两颗钉同住本文件;分区级的换色回验钉在
-// CanvasChrome.neutral.test.ts。
+// 外缘、主操作换白底,两颗钉同住本文件;画布 chrome 文件集的换色回验钉在
+// CanvasChrome.neutral.test.ts,整棵树的在 style.palette.test.ts。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

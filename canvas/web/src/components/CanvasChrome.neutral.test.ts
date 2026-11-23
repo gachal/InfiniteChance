@@ -1,12 +1,14 @@
 // 95 号票:画布 chrome 去蓝的回验钉(readFileSync 范式,组件无挂载测试,
-// GenerationComposer.panel.test.ts 同款)。回验只看本分区(B2)的独占文件
-// —— 另两分区(底座与文档 / 节点卡与全屏层)在合并前仍有蓝调残留,全仓库
-// 收口由合并后的收口环节做。期望值取自票面与编排裁决,不从代码反推。
+// GenerationComposer.panel.test.ts 同款)。范围是画布 chrome 这一组文件 ——
+// 95 号票按分区实现时 B2 分区的文件集(三个分区已合并,这里按文件集保留:
+// 钉到声明级,比整棵树的回归钉细)。整棵树的收口在 src/style.palette.test.ts。
+// 期望值取自票面与编排裁决,不从代码反推。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-/** 本分区独占的源文件(相对 canvas/web/src);测试文件不在其列。 */
+/** 画布 chrome 的源文件(相对 canvas/web/src;95 号票 B2 分区的文件集,
+ * 分区已合并);测试文件不在其列。 */
 const OWNED = [
   'components/GenerationComposer.vue',
   'components/AssetPanel.vue',

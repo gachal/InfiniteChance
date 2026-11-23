@@ -1,7 +1,8 @@
 // 95 号票:画布中性化的 token 钉(readFileSync 读源码——style.css 没有挂载
 // 测试,GenerationComposer.panel.test.ts 同款范式)。钉 :root 的换值、新增与
 // 退役,以及全局协议:氛围层退役、焦点环换白、工作灯蓝只剩运行态。
-// 改配色必须连本钉同改;分区外的 accent 清点不在此(全仓库收口另有回归钉)。
+// 改配色必须连本钉同改;style.css 之外的 accent 清点不在此(整棵树的逐行
+// 登记在 style.palette.test.ts)。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

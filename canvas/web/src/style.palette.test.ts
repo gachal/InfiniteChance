@@ -52,23 +52,43 @@ function outsideWhitelist(pattern: RegExp, allowed: ReadonlySet<string>): string
   return filesMatching(pattern).filter((file) => !allowed.has(file))
 }
 
-/** `--accent` 一族的登记出处(相对 canvas/web)。95 号票起工作灯蓝只在干活时
- * 亮,所以除 :root 定义与右键菜单的类型色外,在册的都是运行态。 */
-const ACCENT_FILES: ReadonlySet<string> = new Set([
-  // :root 的两条定义 + 节点卡运行态描边与呼吸胶囊(全局共享段)
-  'src/style.css',
-  // 分析节点运行态描边与「分析中」胶囊字
-  'src/components/nodes/AnalysisNode.vue',
-  // 生成记录里排队 / 运行中的状态字
-  'src/components/GenerationRecordsPanel.vue',
-  // 顶栏在途任务数
-  'src/components/editor/CanvasTopbar.vue',
-  // 右键菜单 .tone-accent:13 tone 之一,类型色照票不动(编排裁决 #3)
-  'src/components/editor/CanvasContextMenu.vue',
-  // 97 号票列表视图的在途状态角标,运行态的同款呈现——文件在并行分支上,
-  // 合并后会进来
-  'src/components/editor/CanvasListView.vue',
-])
+/** `--accent` 一族的逐行登记(相对 canvas/web)。95 号票起工作灯蓝只在干活时亮:
+ * 除 :root 的两条定义与右键菜单的类型色外,在册的都是运行态。按行登记而不是
+ * 按文件白名单——多一行少一行、哪一行换了写法都红。条目按路径序(与
+ * linesMatching 的输出同序);kind 说明该文件那几处归哪一类。 */
+const ACCENT_LINES: ReadonlyArray<{ file: string; lines: readonly string[]; kind: string }> = [
+  {
+    file: 'src/components/GenerationRecordsPanel.vue',
+    lines: ['color: var(--accent);'],
+    kind: '运行态③:排队 / 运行中的状态字',
+  },
+  {
+    file: 'src/components/editor/CanvasContextMenu.vue',
+    lines: ['background: rgba(var(--accent-rgb), 0.2);', 'color: var(--accent);'],
+    kind: '登记例外:.tone-accent(13 tone 之一,类型色照票不动——编排裁决 #3)',
+  },
+  {
+    file: 'src/components/editor/CanvasTopbar.vue',
+    lines: ['color: var(--accent);'],
+    kind: '运行态②:顶栏在途任务数',
+  },
+  {
+    file: 'src/components/nodes/AnalysisNode.vue',
+    lines: ['border-color: rgba(var(--accent-rgb), 0.85);', 'color: var(--accent);'],
+    kind: '运行态①:分析节点的运行态描边与「分析中…」胶囊字',
+  },
+  {
+    file: 'src/style.css',
+    lines: [
+      '--accent: #7aa2f7;',
+      '--accent-rgb: 122, 162, 247;',
+      'border-color: rgba(var(--accent-rgb), 0.85);',
+      'background-image: linear-gradient(rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.18));',
+      'color: var(--accent);',
+    ],
+    kind: ':root 定义 ×2 + 运行态①(节点卡运行态描边、运行胶囊的洗色层与字)',
+  },
+]
 
 /** 白色字面量:#fff / #ffffff / rgb(a)(255, 255, 255, …) / 色名 white。色名两侧
  * 不接单词字符或连字符——white-space 这类属性名里的 white 不是色值。 */
@@ -184,10 +204,24 @@ describe(':root 旧值零出现(不分大小写)', () => {
   })
 })
 
-describe('--accent 一族只许出现在白名单文件', () => {
-  it('有 --accent / --accent-rgb 的文件 ⊆ 在册清单(95 号票:工作灯蓝只在干活时亮)', () => {
-    expect(outsideWhitelist(/--accent/, ACCENT_FILES)).toEqual([])
+describe('--accent 一族逐行在册(95 号票:工作灯蓝只在干活时亮)', () => {
+  it('整棵树的命中行与登记逐行相等:11 行 = 2 条定义 + 7 处运行态 + .tone-accent 2 处登记例外', () => {
+    // 列表视图的在途角标自评审修复起取全局共享配方 .run-pill,组件里不再出现
+    // --accent;运行胶囊的洗色层与字只在 style.css 的那一份配方里。
+    expect(linesMatching(/--accent/)).toEqual(
+      ACCENT_LINES.flatMap((entry) => entry.lines.map((line) => `${entry.file}  ${line}`)),
+    )
   })
+
+  it.each(ACCENT_LINES.map((entry) => [entry.file, entry.lines.length, entry.kind] as const))(
+    '%s:%i 行 —— %s',
+    (file) => {
+      const source = SOURCES.find(([name]) => name === file)?.[1] ?? ''
+      expect(source.split('\n').filter((line) => line.includes('--accent')).length).toBe(
+        ACCENT_LINES.find((entry) => entry.file === file)?.lines.length,
+      )
+    },
+  )
 })
 
 describe('问候标题字级只给助手首屏', () => {

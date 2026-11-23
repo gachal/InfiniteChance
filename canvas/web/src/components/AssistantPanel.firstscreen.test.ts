@@ -121,7 +121,7 @@ describe('问候标题字级的活动范围', () => {
   it('--fs-greeting / --fs-greeting-hi 的消费者只有 AssistantPanel.vue', () => {
     const consumers = sourceFilesUnderSrc()
       .filter((file) => /--fs-greeting/.test(readFileSync(`${SRC_ROOT}/${file}`, 'utf8')))
-      // style.css 是 token 定义处(底座分区负责,本钉不假设它已合入)。
+      // style.css 是 token 定义处,不算消费者。
       .filter((file) => file !== 'style.css')
     expect(consumers).toEqual(['components/AssistantPanel.vue'])
   })
