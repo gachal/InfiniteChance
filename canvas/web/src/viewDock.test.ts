@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  COMPOSER_AVOID_GAP,
+  CANVAS_FLOAT_GAP,
   loadMinimapOpen,
   saveMinimapOpen,
   sliderToZoom,
@@ -23,8 +23,8 @@ import {
 
 describe('viewDock 缩放域(96 号票)', () => {
   it('滑杆域 20–200 与缩放上下限 0.2–2 同值(与 <VueFlow> 的 min/max-zoom 一致)', () => {
-    // 期望值出自票面与 CanvasEditorView 现有的 :min-zoom="0.2" :max-zoom="2",
-    // 硬编码断言防静默漂移。
+    // 期望值出自票面(画布缩放上下限 0.2–2),硬编码断言防静默漂移;<VueFlow> 的
+    // min/max-zoom 绑的就是这两个常量(接线钉在 CanvasEditorView.wiring.test.ts)。
     expect([ZOOM_SLIDER_MIN, ZOOM_SLIDER_MAX]).toEqual([20, 200])
     expect([ZOOM_MIN, ZOOM_MAX]).toEqual([0.2, 2])
   })
@@ -145,11 +145,11 @@ describe('viewDock 小地图开关的 localStorage 存取(跟人不跟画布)', 
 })
 
 describe('viewDock 几何常量(96 号票票面数值)', () => {
-  it('工具岛宽 56 距左 14;胶囊条高 38 距左 14 距下 14;对话框避让间距 12', () => {
-    // 期望值出自票面,硬编码断言防静默漂移:两件浮面的定位与后续的
-    // 对话框避让都读这组数,改这里必须连组件与避让一起改。
+  it('工具岛宽 56 距左 14;胶囊条高 38 距左 14 距下 14;浮面间距 12', () => {
+    // 期望值出自票面,硬编码断言防静默漂移:两件浮面的定位、生成对话框的
+    // 避让与小地图到胶囊条的距离都读这组数,改这里必须连组件与避让一起改。
     expect([TOOL_RAIL_WIDTH, TOOL_RAIL_LEFT]).toEqual([56, 14])
     expect([VIEW_DOCK_HEIGHT, VIEW_DOCK_LEFT, VIEW_DOCK_BOTTOM]).toEqual([38, 14, 14])
-    expect(COMPOSER_AVOID_GAP).toBe(12)
+    expect(CANVAS_FLOAT_GAP).toBe(12)
   })
 })

@@ -71,7 +71,8 @@
 
   /* 基础过渡包(86 号票对齐 skill 节奏):面板滑入/浮层出现用 slow,
      控件 hover 用 fast(150 in),hover 收回用 out(120),按下用 press(90);
-     图像缩放(封面海报呼吸)用 image/image-out(600/400);
+     图像缩放(封面海报呼吸)用 image/image-out(600/400);运行态呼吸循环用
+     pulse(1.4s,缓动是对称的 ease-in-out);
      --ease-enter 是入场专用 settle 曲线(skill 的 entrance ease),
      普通过渡仍走 --ease。 */
   --dur-fast: 150ms;
@@ -81,8 +82,10 @@
   --dur-slow: 260ms;
   --dur-image: 600ms;
   --dur-image-out: 400ms;
+  --dur-pulse: 1.4s;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pulse: ease-in-out;
 
   /* 玻璃受光面:顶缘 1px 内高光,深夜玻璃质感的通用一层
      (box-shadow 列表里与其他阴影逗号组合使用) */
@@ -104,6 +107,9 @@
   --primary: #ffffff;
   --primary-ink: #111214;
   --primary-hover: #e2e2e2;
+  /* 主按钮悬停光晕(目前只有生成对话框发送键用)。白字面量只许出现在这个
+     块里:正文一律引用 token,不在组件里再写白色。 */
+  --glow-primary: 0 0 12px rgba(255, 255, 255, 0.35);
 
   /* 信号色与节点类型色板(描边身份 0.4–0.45 透明度) */
   --success: #4ade80;
@@ -146,6 +152,9 @@
   --line-action: rgba(255, 255, 255, 0.28);
   --line-selected: rgba(255, 255, 255, 0.72);
   --halo-selected: rgba(255, 255, 255, 0.18);
+  /* 键盘焦点环:全局 :focus-visible 的 2px 环。线档最高只到 0.72,焦点环要
+     实白才醒目,所以单列一支(压在白底主按钮上时靠 offset 露出的底色隔开)。 */
+  --focus-ring: #ffffff;
 
   /* 白系底纹四档(同值不同语义:面不是线)——极淡衬底 / 次级面 /
      常规控件底 / 激活-选中底 */
@@ -238,7 +247,8 @@
   }
 }
 
-/* 运行态呼吸(任务进行中的节点徽章,1.4s 循环,三节点组件共用) */
+/* 运行态呼吸(节点卡运行 pill 与列表卡状态角标共用;时长与缓动取
+   --dur-pulse / --ease-pulse,声明只在下方「运行态胶囊」一处) */
 @keyframes pulse {
   0%,
   100% {
@@ -389,18 +399,28 @@ body {
   color: var(--danger);
 }
 
-.node.media .working .pill {
-  /* 运行 pill 归一为 accent 胶囊(原三节点只有颜色无形状,仅 AudioNode
-     有胶囊底;89 号票取胶囊为唯一形态)。 */
+/* 运行态胶囊(89 号票把媒体族三节点的运行 pill 归一为 accent 胶囊;95/97 号票
+   评审收编:节点卡运行 pill 与 97 号票列表卡的状态角标共用这一份配方——
+   列表卡取全局类 .run-pill)。衬底分两层写:洗色层(工作灯蓝 wash)固定,
+   底色层缺省透明、透出卡面;列表角标叠在缩略图上,只把底色层换成深色胶囊。 */
+.node.media .working .pill,
+.run-pill {
   border-radius: var(--r-pill);
-  background: rgba(var(--accent-rgb), 0.18);
+  background-color: transparent;
+  background-image: linear-gradient(rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.18));
   color: var(--accent);
   padding: 3px 10px;
   font-size: var(--fs-label);
 }
 
-.node.media[data-task='running'] .pill {
-  animation: pulse 1.4s ease-in-out infinite;
+/* 运行中的呼吸只有这一条规则(媒体族按 data-task、分析节点按 data-state、
+   列表角标按角标自身的 data-status)。reduced-motion 下静止,状态仍由文字承载。 */
+@media (prefers-reduced-motion: no-preference) {
+  .node.media[data-task='running'] .pill,
+  .node[data-state='working'] .pill,
+  .run-pill[data-status='running'] {
+    animation: pulse var(--dur-pulse) var(--ease-pulse) infinite;
+  }
 }
 
 .node.media .failed {
@@ -479,10 +499,11 @@ body {
 }
 
 /* 连接态:原点与合法目标描边高亮,非法目标置灰(不可作为连线终点)。
-   原点取白系选中档(95 号票:连线起点不再是蓝),外晕比节点选中态略重。 */
+   原点取白系选中档(95 号票:连线起点不再是蓝)——描边与外晕同节点选中态
+   取同一对 token,起点由连接预览线指认。 */
 .vue-flow__node .node.connect-origin {
   border-color: var(--line-selected);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 0 0 2px var(--halo-selected);
 }
 
 .vue-flow__node .node.connect-valid {
@@ -563,11 +584,11 @@ body {
 
 
 /* ---- 键盘可达性(38 号票评审) ----
-   全局 focus-visible:焦点指示只在键盘导航时出现,统一用白(95 号票:工作灯蓝
-   降为运行态专用,焦点环不再借它),不依赖各组件自带的 focus 样式。
+   全局 focus-visible:焦点指示只在键盘导航时出现,统一走 --focus-ring(95 号票:
+   工作灯蓝降为运行态专用,焦点环不再借它),不依赖各组件自带的 focus 样式。
    白环压在白底主按钮上时,靠 2px offset 露出的底色隔开,仍可辨。 */
 :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   /* 不设 border-radius:现代浏览器 outline 自动跟随元素自身圆角,
      此处覆写会把胶囊按钮在键盘聚焦时压成方角(58 号票阶段二修)。 */

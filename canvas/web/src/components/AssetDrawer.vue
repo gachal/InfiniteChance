@@ -1861,9 +1861,11 @@ onUnmounted(() => {
   color: var(--amber);
 }
 
+/* 驳回是失败语义,归失败绯(与节点卡的驳回徽章同款;89 号票节点卡已改,
+   这枚是当时漏下的)。 */
 .voice-badge.rejected {
-  background: rgba(var(--red-signal-rgb), 0.16);
-  color: var(--red-signal);
+  background: rgba(var(--danger-rgb), 0.16);
+  color: var(--danger);
 }
 
 .voice-name {

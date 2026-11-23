@@ -10,10 +10,19 @@
  *  2. <img> onerror 时把显示地址换回原图 —— CI 未开通、厂商 5xx、驱动切
  *     换前仅存 local 的对象 404 三种降级全靠这条回落兜底,所有显示点共用。
  *
- * 原图字节完全不动:下载、灯箱、发送链路(参考条 / 附件的 url 载荷)与
- * 视频节点的首帧技巧都不经这里。
+ * 原图字节完全不动:下载、灯箱、发送链路(参考条 / 附件的 url 载荷)都不经
+ * 这里。视频首帧地址(videoFirstFrameURL)住在这个模块 —— 它是显示层的地址
+ * 派生,但只是给 <video> 补媒体片段,不走 thumb 端点、不碰原图字节。
  */
 import { ref } from 'vue'
+
+/** 视频首帧地址(33 号票):补媒体片段 #t=0.1 让浏览器跳到 0.1 秒渲染该帧
+ * (preload="metadata" 即可);地址已带 fragment 时不动,data: URI 加片段同样
+ * 合法。节点卡缩略(VideoNode)与列表视图卡片(canvasList)共用这一份拼法;
+ * 真正的播放器在灯箱里,不取这个地址。 */
+export function videoFirstFrameURL(url: string): string {
+  return url.includes('#') ? url : `${url}#t=0.1`
+}
 
 /** 素材内容寻址地址(按素材 id 拼装,服务端解出真实地址;素材行被删时
  * 404,展示面落「素材不可用」占位)。路径形态与下方 thumbnailURLOf 的

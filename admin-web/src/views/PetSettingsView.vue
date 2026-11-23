@@ -390,7 +390,7 @@ function formatUpdatedAt(): string {
         <FormItem label="问候语(显示为助手首屏大标题)">
           <Textarea
             v-model:value="greeting"
-            placeholder="画布上有什么想改的?"
+            placeholder="一起来创作点什么?"
             :rows="3"
             :maxlength="500"
           />

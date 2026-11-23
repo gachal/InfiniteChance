@@ -113,6 +113,17 @@ describe('工具岛挂进画布区(96 号票)', () => {
     expect([...markup.matchAll(/ref="uploadInputEl"/g)]).toHaveLength(1)
   })
 
+  it('上传进行中上传键禁用:工具岛接的是右键菜单「上传」条目用的同一个 uploading 状态', () => {
+    // 实拍登记:右键菜单那条在上传中禁用,工具岛这条不禁 —— 第二个文件会被
+    // onUploadChange 的在途守卫静默丢弃。两个入口读同一个状态。
+    expect(bindings(openTag('ToolRail'))).toEqual({ uploading: 'uploading' })
+    expect(openTag('CanvasContextMenu')).toContain(':uploading="uploading"')
+    // 组件声明的每个 prop 都有绑定,不多不少。
+    expect(Object.keys(bindings(openTag('ToolRail'))).sort()).toEqual(
+      declaredProps(toolRailSource).map(camelToKebab).sort(),
+    )
+  })
+
   it('加载遮罩在时不渲染:遮罩本就挡住画布,岛不浮到它上面去', () => {
     // 97 号票起条件是「!loading 且不在列表视图」的合取,这里只钉加载守卫在前。
     expect(openTag('ToolRail')).toMatch(/v-if="!loading(?:\s|")/)
@@ -232,12 +243,20 @@ describe('小地图改开关(96 号票)', () => {
     expect(toggle).toContain('saveMinimapOpen(minimapOpen.value)')
   })
 
-  it('开着时浮在胶囊条正上方:左缘与胶囊条齐平,底缘 = 胶囊条上缘 + 避让间距,数值取自 viewDock.ts 常量', () => {
+  it('开着时浮在胶囊条正上方:左缘与胶囊条齐平,底缘 = 胶囊条上缘 + 浮面间距,数值取自 viewDock.ts 常量', () => {
     expect(shell).toContain('left: `${VIEW_DOCK_LEFT}px`')
-    expect(shell).toContain('bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + COMPOSER_AVOID_GAP}px`')
-    for (const name of ['VIEW_DOCK_LEFT', 'VIEW_DOCK_BOTTOM', 'VIEW_DOCK_HEIGHT', 'COMPOSER_AVOID_GAP']) {
+    expect(shell).toContain('bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + CANVAS_FLOAT_GAP}px`')
+    for (const name of ['VIEW_DOCK_LEFT', 'VIEW_DOCK_BOTTOM', 'VIEW_DOCK_HEIGHT', 'CANVAS_FLOAT_GAP']) {
       expect(viewDockImports, name).toContain(name)
     }
+  })
+
+  it('浮面间距不借用对话框专用的名字:viewDock.ts 里不再有 COMPOSER_AVOID_GAP(它也被小地图与胶囊条的间距用)', () => {
+    // 名字要如实反映两种用法——对话框避让工具岛 / 胶囊条,以及小地图浮在
+    // 胶囊条上方——否则下一个读者会以为改它只影响对话框。
+    const viewDock = read('../viewDock.ts')
+    expect(viewDock).toContain('export const CANVAS_FLOAT_GAP = 12')
+    expect(viewDock).not.toContain('COMPOSER_AVOID_GAP')
   })
 
   it('定位壳清掉 vue-flow 面板自带的 15px 外边距:小地图自身的边缘才落在常量上', () => {

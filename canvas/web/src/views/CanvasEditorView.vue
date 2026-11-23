@@ -166,7 +166,7 @@ import { canInsertRecord } from '../records'
 import { cascadeAnchor, newNodeAnchor } from '../placement'
 import { loadPetCollapsed, savePetCollapsed } from '../canvasPet'
 import {
-  COMPOSER_AVOID_GAP,
+  CANVAS_FLOAT_GAP,
   loadMinimapOpen,
   saveMinimapOpen,
   TOOL_RAIL_MENU_GAP,
@@ -3649,8 +3649,13 @@ function toggleMinimap(): void {
 // —— 组件重建即回「画布」。来回切换不碰 <VueFlow>(不卸载、不改尺寸与
 // 显示、不调 fitView):视口靠 vue-flow 自己的状态原样留着;把画布藏成
 // display: none 会让视口 helper 退化成空操作,回画布后 fitView / 定位都
-// 不生效。列表视图下画布 chrome 一概不渲染(模板各挂载点 && !listView)
-// —— 藏而不关:面板的开关态原样保留,回画布即恢复。
+// 不生效。列表视图下画布 chrome 一概不可见,分两种挂法 —— 藏而不关,面板的
+// 开关态原样保留,回画布即恢复:
+// · 没有在途状态的(小地图 / 工具岛 / 胶囊条 / 桌宠 / 生成对话框 / 素材 /
+//   生成记录 / Agent 历史面板)不渲染:v-if 的条件里叠上 !listView;
+// · 有在途状态的(助手面板 / 素材挑选链)保留挂载、只隐藏:助手面板叠
+//   v-show,挑选链包在一层 v-show 里 —— 前者的输入草稿、在途流、待确认卡,
+//   后者多选的勾选集都住在组件里,卸载即散。
 const listView = ref(false)
 
 /** 切视图的唯一入口(顶栏分段、点卡片、空态「回画布」、Esc 都走这里)。 */
@@ -5292,14 +5297,15 @@ function backToList(): void {
              控件与交互锁 96 号票退役,放大 / 缩小 / 回全景并入视图胶囊条。
              <MiniMap> 不透传 style / class(inheritAttrs: false,只把 position 与
              class 交给内层面板),偏移经外层定位壳给:左缘与胶囊条齐平,底缘 =
-             胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。97 号票:列表视图下
+             胶囊条上缘 + 一档浮面间距(CANVAS_FLOAT_GAP,与生成对话框的避让
+             间距同一个常量)。97 号票:列表视图下
              不渲染(藏而不关 —— 开关态照旧,回画布即恢复)。 -->
         <div
           v-if="minimapOpen && !listView"
           class="canvas-minimap"
           :style="{
             left: `${VIEW_DOCK_LEFT}px`,
-            bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + COMPOSER_AVOID_GAP}px`,
+            bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + CANVAS_FLOAT_GAP}px`,
           }"
         >
           <MiniMap
@@ -5565,9 +5571,14 @@ function backToList(): void {
            不 Teleport、与 <VueFlow> 同级:画布不卸载、尺寸不变(藏成 display: none
            会让视口 helper 失效,回画布后 fitView / 定位都不生效),来回切换视口
            原样留着。点卡片 = 回画布 + 定位(生成记录「定位」同一个 locateNode);
-           空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。 -->
+           空态「回画布」、顶栏「画布」段与 Esc 同走 setListView(false)。
+           listView 照常置位,覆盖层要等加载成功才渲染 —— 以下三态都不出:
+           · 加载途中:覆盖层在编辑层档、盖得住加载遮罩,会拿还没到的空节点
+             数组闪一下空态;
+           · 加载失败 / 画布缺失:节点数组同样是空的,照常渲染等于把失败说成
+             「画布上还没有节点」;错误由横幅列照常报(重试成功后这里自己出现)。 -->
       <CanvasListView
-        v-if="listView"
+        v-if="listView && !loading && !loadError && !missing"
         :nodes="listNodes"
         :task-status-of="listTaskStatusOf"
         @select="selectFromList"
@@ -5576,11 +5587,13 @@ function backToList(): void {
       <!-- 96 号票:工具岛 —— 创建与面板的常驻入口(组件内部 absolute 定位、领
            --z-canvas-float)。三键接右键菜单「面板」段的同一批处理函数(toggle
            语义,右缘面板互斥照旧);「+」经 onToolRailPlus 开同一份菜单,自这里
-           添加的节点落视口中心。加载遮罩在时不渲染:遮罩本就挡着画布交互,
+           添加的节点落视口中心。上传进行中上传键禁用,接的是右键菜单「上传」
+           条目用的同一个 uploading。加载遮罩在时不渲染:遮罩本就挡着画布交互,
            岛浮到它上面会让加载途中添加的节点被随后的整图覆盖吞掉。97 号票:
            列表视图下不渲染(藏而不关)。 -->
       <ToolRail
         v-if="!loading && !listView"
+        :uploading="uploading"
         @plus="onToolRailPlus"
         @toggle-assets="toggleAssetPanel"
         @toggle-records="toggleRecordsPanel"
@@ -5607,9 +5620,11 @@ function backToList(): void {
            vue-flow 无交互、不进节点层(--z-pet 独立档)。
            2026-11-19 增补:助手面板开着时桌宠不渲染、关面板自动回来
            (顶栏入口开面板同样生效),不变量 = 面板开 ⟺ 桌宠不渲染。
-           97 号票:从这里到素材挑选链,画布区里的浮面(桌宠 / 生成对话框 /
-           右缘面板 / 挑选链)在列表视图下都不渲染 —— 藏而不关:各自的开关态
-           原样保留,回画布即恢复。 -->
+           97 号票:从这里往下的画布区浮面在列表视图下都不可见 —— 藏而不关:
+           各自的开关态原样保留,回画布即恢复。桌宠 / 生成对话框 / 素材 /
+           生成记录 / Agent 历史面板没有在途状态,不渲染(v-if 条件叠上
+           !listView);助手面板与素材挑选链有,保留挂载、只隐藏(v-show,
+           各自挂载点有注释)。 -->
       <CanvasPet
         v-if="!petCollapsed && !assistantPanelOpen && !listView"
         :canvas-id="canvasId"
@@ -5709,9 +5724,14 @@ function backToList(): void {
       <!-- 91 号票:画布助手面板(右缘互斥组)。host = 视图的应用器面
            (落图走 autosave、任务走 composer 提交链);set_style 回执上抛
            刷新本地风格缓存。92 号票接缝:桌宠配置的问候语/建议 chips/
-           缺省模型作新会话首屏与模型初值(热生效)。 -->
+           缺省模型作新会话首屏与模型初值(热生效)。
+           评审修复(95/97):进列表时保留挂载、只隐藏 —— 输入草稿、在途流与
+           「先询问我」待确认卡都住在组件里,v-if 卸载即散;且面板挂载即续
+           会话,每次回画布重挂都会再走一遍会话恢复。v-if 仍是它的开关态,
+           v-show 只把根元素藏成 display: none(不可聚焦、不拦截点击)。 -->
       <AssistantPanel
-        v-if="assistantPanelOpen && !listView"
+        v-if="assistantPanelOpen"
+        v-show="!listView"
         :canvas-id="canvasId"
         :prompt-models="promptModels"
         :host="assistantHost"
@@ -5732,97 +5752,106 @@ function backToList(): void {
       />
       <!-- 47 号票:对话框素材挑选面板(与 composer 伴生,key 带模式 --
            模式切换重挂,白名单与过滤档随行重置);32 号票 Agent 素材选择
-           面板泛化为同一组件。两面板互斥(右缘面板纪律)。 -->
-      <AssetPicker
-        v-if="composerPickerOpen && !listView"
-        :key="`composer-picker-${composerMode}`"
-        title="挑选参考素材"
-        :kind-whitelist="composerPickerKinds"
-        :hint="composerPickerHint"
-        :selected-asset-ids="composerPickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        :multi-select="true"
-        @toggle="onComposerPickToggle"
-        @confirm="onComposerPickConfirm"
-        @close="composerPickerOpen = false"
-      />
-      <AssetPicker
-        v-else-if="pickerNode && !listView"
-        :key="`picker-${pickerNode.id}`"
-        title="选择参考素材"
-        :kind-whitelist="['image', 'video']"
-        hint="点选挂为会话附件,再点取消;单条消息 ≤4 图 + ≤1 视频。"
-        :selected-asset-ids="pickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onAgentPickToggle(pickerNode.id, $event)"
-        @close="pickerNodeId = ''"
-      />
-      <!-- 55 号票:关卡卡画面槽的素材挑选面板(scope=ip 默认),节点被删
-           时随 computed 自动消失。 -->
-      <AssetPicker
-        v-else-if="levelPickerNode && !listView"
-        :key="`level-picker-${levelPickerNode.id}`"
-        title="挑选画面参考"
-        :kind-whitelist="['image']"
-        hint="点选挂为关卡画面参考,再点取消;画面槽最多 9 张。"
-        :selected-asset-ids="levelPickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onLevelPickToggle(levelPickerNode.id, $event)"
-        @close="levelPickerNodeId = ''"
-      />
-      <!-- 57 号票:音色克隆样本的挑选面板(白名单仅音频),点选即绑样本,
-           再点取消;≤10MB 与音频种类的前置守卫在节点表单侧。 -->
-      <AssetPicker
-        v-else-if="voicePickerNode && !listView"
-        :key="`voice-picker-${voicePickerNode.id}`"
-        title="挑选声音样本"
-        :kind-whitelist="['audio']"
-        hint="点选挂为克隆样本,再点取消;建议 10–20 秒清晰人声。"
-        :selected-asset-ids="voicePickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onVoicePickToggle(voicePickerNode.id, $event)"
-        @close="closeVoicePicker"
-      />
-      <!-- 78 号票:翻唱参考音频的挑选面板(白名单仅音频),点选即绑、
-           再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
-      <AssetPicker
-        v-else-if="coverPickerNode && !listView"
-        :key="`cover-picker-${coverPickerNode.id}`"
-        title="挑选参考音频"
-        :kind-whitelist="['audio']"
-        hint="点选挂为翻唱参考(恰好 1 条),再点取消;以它为旋律/编曲基底重新演唱。"
-        :selected-asset-ids="coverPickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onCoverPickToggle(coverPickerNode.id, $event)"
-        @close="closeCoverPicker"
-      />
-      <!-- 79 号票:同曲换词参考原曲的挑选面板(白名单仅音频),点选即绑、
-           再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
-      <AssetPicker
-        v-else-if="relyricPickerNode && !listView"
-        :key="`relyric-picker-${relyricPickerNode.id}`"
-        title="挑选参考原曲"
-        :kind-whitelist="['audio']"
-        hint="点选挂为参考原曲(恰好 1 条),再点取消;同曲换词以它锁定旋律、按新歌词重唱。"
-        :selected-asset-ids="relyricPickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onRelyricPickToggle(relyricPickerNode.id, $event)"
-        @close="closeRelyricPicker"
-      />
-      <!-- 81 号票:全景参考场景图的挑选面板(白名单仅图片),点选即绑、
-           再点取消(恰好 1 条);不做尺寸守卫 —— 人像/物体由上游场景审核
-           400 透出。 -->
-      <AssetPicker
-        v-else-if="panoramaPickerNode && !listView"
-        :key="`panorama-picker-${panoramaPickerNode.id}`"
-        title="挑选参考场景图"
-        :kind-whitelist="['image']"
-        hint="点选挂为全景参考(恰好 1 条),再点取消;须为场景图,人像/物体会被上游拒绝。"
-        :selected-asset-ids="panoramaPickerSelectedIds"
-        :ip-id="canvasIPID || undefined"
-        @toggle="onPanoramaPickToggle(panoramaPickerNode.id, $event)"
-        @close="closePanoramaPicker"
-      />
+           面板泛化为同一组件。两面板互斥(右缘面板纪律)。
+           评审修复(95/97):整条链包在一层 v-show 里 —— 进列表时保留挂载、
+           只隐藏。多选的勾选集住在挑选器组件内存里(85 号票 A2,卸载即散),
+           卸载会把勾到一半的素材丢掉;分支条件只写各自的开关态,漏包一支在
+           结构上不可能。包裹层是零尺寸的静态 div,面板自己 absolute 定位。 -->
+      <div
+        v-show="!listView"
+        class="picker-chain"
+      >
+        <AssetPicker
+          v-if="composerPickerOpen"
+          :key="`composer-picker-${composerMode}`"
+          title="挑选参考素材"
+          :kind-whitelist="composerPickerKinds"
+          :hint="composerPickerHint"
+          :selected-asset-ids="composerPickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          :multi-select="true"
+          @toggle="onComposerPickToggle"
+          @confirm="onComposerPickConfirm"
+          @close="composerPickerOpen = false"
+        />
+        <AssetPicker
+          v-else-if="pickerNode"
+          :key="`picker-${pickerNode.id}`"
+          title="选择参考素材"
+          :kind-whitelist="['image', 'video']"
+          hint="点选挂为会话附件,再点取消;单条消息 ≤4 图 + ≤1 视频。"
+          :selected-asset-ids="pickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onAgentPickToggle(pickerNode.id, $event)"
+          @close="pickerNodeId = ''"
+        />
+        <!-- 55 号票:关卡卡画面槽的素材挑选面板(scope=ip 默认),节点被删
+             时随 computed 自动消失。 -->
+        <AssetPicker
+          v-else-if="levelPickerNode"
+          :key="`level-picker-${levelPickerNode.id}`"
+          title="挑选画面参考"
+          :kind-whitelist="['image']"
+          hint="点选挂为关卡画面参考,再点取消;画面槽最多 9 张。"
+          :selected-asset-ids="levelPickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onLevelPickToggle(levelPickerNode.id, $event)"
+          @close="levelPickerNodeId = ''"
+        />
+        <!-- 57 号票:音色克隆样本的挑选面板(白名单仅音频),点选即绑样本,
+             再点取消;≤10MB 与音频种类的前置守卫在节点表单侧。 -->
+        <AssetPicker
+          v-else-if="voicePickerNode"
+          :key="`voice-picker-${voicePickerNode.id}`"
+          title="挑选声音样本"
+          :kind-whitelist="['audio']"
+          hint="点选挂为克隆样本,再点取消;建议 10–20 秒清晰人声。"
+          :selected-asset-ids="voicePickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onVoicePickToggle(voicePickerNode.id, $event)"
+          @close="closeVoicePicker"
+        />
+        <!-- 78 号票:翻唱参考音频的挑选面板(白名单仅音频),点选即绑、
+             再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
+        <AssetPicker
+          v-else-if="coverPickerNode"
+          :key="`cover-picker-${coverPickerNode.id}`"
+          title="挑选参考音频"
+          :kind-whitelist="['audio']"
+          hint="点选挂为翻唱参考(恰好 1 条),再点取消;以它为旋律/编曲基底重新演唱。"
+          :selected-asset-ids="coverPickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onCoverPickToggle(coverPickerNode.id, $event)"
+          @close="closeCoverPicker"
+        />
+        <!-- 79 号票:同曲换词参考原曲的挑选面板(白名单仅音频),点选即绑、
+             再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
+        <AssetPicker
+          v-else-if="relyricPickerNode"
+          :key="`relyric-picker-${relyricPickerNode.id}`"
+          title="挑选参考原曲"
+          :kind-whitelist="['audio']"
+          hint="点选挂为参考原曲(恰好 1 条),再点取消;同曲换词以它锁定旋律、按新歌词重唱。"
+          :selected-asset-ids="relyricPickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onRelyricPickToggle(relyricPickerNode.id, $event)"
+          @close="closeRelyricPicker"
+        />
+        <!-- 81 号票:全景参考场景图的挑选面板(白名单仅图片),点选即绑、
+             再点取消(恰好 1 条);不做尺寸守卫 —— 人像/物体由上游场景审核
+             400 透出。 -->
+        <AssetPicker
+          v-else-if="panoramaPickerNode"
+          :key="`panorama-picker-${panoramaPickerNode.id}`"
+          title="挑选参考场景图"
+          :kind-whitelist="['image']"
+          hint="点选挂为全景参考(恰好 1 条),再点取消;须为场景图,人像/物体会被上游拒绝。"
+          :selected-asset-ids="panoramaPickerSelectedIds"
+          :ip-id="canvasIPID || undefined"
+          @toggle="onPanoramaPickToggle(panoramaPickerNode.id, $event)"
+          @close="closePanoramaPicker"
+        />
+      </div>
       <!-- 97 号票:往下的全屏层(四个编辑层 / 全景查看层 / 灯箱)不加 !listView
            守卫 —— 它们 fixed 铺满全视口、连顶栏一起盖住,开着时点不到顶栏的
            「列表」段,与列表视图无法并存。 -->
@@ -5971,7 +6000,8 @@ function backToList(): void {
 }
 
 /* 30 号票:连接态预连线,盖在画布上但不接收任何指针事件。95 号票:连线
-   预览由工作灯蓝换白系(选中 = 白;蓝只在节点干活时亮)。 */
+   预览由工作灯蓝换白系(选中 = 白;蓝只在节点干活时亮)——线与指针圆点同取
+   选中描边档。 */
 .connect-preview {
   position: absolute;
   inset: 0;
@@ -5988,7 +6018,7 @@ function backToList(): void {
 }
 
 .connect-preview circle {
-  fill: rgba(255, 255, 255, 0.9);
+  fill: var(--line-selected);
 }
 
 /* 72 号票:画框模式 overlay(劫持画布区指针画矩形),z 领连接预览同档

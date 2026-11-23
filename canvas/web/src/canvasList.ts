@@ -13,11 +13,13 @@ import type { CanvasTaskStatus } from '@infinitechance/api'
 
 import { NODE_TYPE_LABEL } from './graph'
 import type { CanvasNodeData, CanvasNodeType } from './graph'
+import { videoFirstFrameURL } from './thumbnail'
 
 /** 列表派生的最小输入形状:只读 id / type / data 三个语义字段,position 等
- * 运行时装饰不读。type 取归一后的类型(视图读图时已过 normalizeNodeType);
- * vue-flow 节点的 type 在类型层是 string,接线处需要一次断言 —— 与视图里
- * 通行的 `node.data as XxxNodeData` 同款信任级别。 */
+ * 运行时装饰不读。type 是归一后的类型:视图里 flowNodes 的 type 在类型层仍是
+ * string(normalizeNodes 带类型的结果只喂给 setNodes、不留存),接线处经
+ * normalizeNodeType 现场归一成 CanvasNodeType、不做断言 —— 与小地图配色 /
+ * isGroupNode 同款读法。 */
 export interface CanvasListNode {
   id: string
   type: CanvasNodeType
@@ -137,14 +139,9 @@ function badgeOf(status: CanvasTaskStatus | undefined): CanvasListBadge | null {
 }
 
 /** 缩略来源:image = 产物原址(渲染层经 thumbnail.ts 派生缩略并挂回落簿),
- * video = 已补首帧片段的地址;null = 没有可做缩略的东西(渲染层落类型占位)。 */
+ * video = 已补首帧片段的地址(VideoNode 同一个 videoFirstFrameURL);
+ * null = 没有可做缩略的东西(渲染层落类型占位)。 */
 export type CanvasListThumb = { kind: 'image' | 'video'; url: string } | null
-
-/** 视频首帧技巧(33 号票,VideoNode 同款):补媒体片段 #t=0.1 让浏览器跳到
- * 0.1 秒渲染该帧;地址已带 fragment 时不动。 */
-function videoFirstFrameURL(url: string): string {
-  return url.includes('#') ? url : `${url}#t=0.1`
-}
 
 function thumbOf(node: CanvasListNode): CanvasListThumb {
   const url = stringOf(node.data, 'url')

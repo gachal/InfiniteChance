@@ -240,9 +240,10 @@ async function copyText(): Promise<void> {
   font-size: var(--fs-micro);
 }
 
+/* 「分析中…」只留字色;运行中的呼吸由 style.css 的运行态胶囊规则统一给
+   (.node[data-state='working'] .pill),时长与缓动在那里取 token。 */
 .placeholder .pill {
   color: var(--accent);
-  animation: pulse 1.4s ease-in-out infinite;
 }
 
 .redo-row {

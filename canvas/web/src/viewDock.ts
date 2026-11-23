@@ -7,8 +7,9 @@
  */
 
 // ---- 几何(px)----
-// 两件浮面在画布区里的定位读这组数;生成对话框的夹取也要按它避让
-// (贴左缘的节点会让对话框压到工具岛上,贴底会让它压到胶囊条上)。
+// 两件浮面在画布区里的定位读这组数;生成对话框的夹取按它避让(贴左缘的节点
+// 会让对话框压到工具岛上,贴底会让它压到胶囊条上),小地图的落位也按它
+// 算到胶囊条的距离。
 // 组件模板用 :style 绑这些常量而不是在 CSS 里再写一份,避免两头漂移。
 
 /** 工具岛:宽、距画布区左缘。 */
@@ -24,8 +25,10 @@ export const VIEW_DOCK_HEIGHT = 38
 export const VIEW_DOCK_LEFT = 14
 export const VIEW_DOCK_BOTTOM = 14
 
-/** 生成对话框避让工具岛 / 视图胶囊条时留的间距。 */
-export const COMPOSER_AVOID_GAP = 12
+/** 画布浮面之间的统一间距:生成对话框避让工具岛 / 视图胶囊条,小地图浮在
+ * 胶囊条上方,留的都是它(编排裁决 #8 / #11 本就借同一个数——它是浮面之间的
+ * 呼吸,不专属于对话框,所以名字不带对话框)。 */
+export const CANVAS_FLOAT_GAP = 12
 
 // ---- 缩放滑杆 ↔ 画布 zoom ----
 
@@ -34,9 +37,9 @@ export const COMPOSER_AVOID_GAP = 12
 export const ZOOM_SLIDER_MIN = 20
 export const ZOOM_SLIDER_MAX = 200
 
-/** 画布缩放上下限 = 滑杆域 ÷ 100。与 <VueFlow> 的 :min-zoom="0.2"
- * :max-zoom="2" 同值:滑杆两端必须够得着画布自己的边界,任何一头放宽
- * 都要连另一头一起改。 */
+/** 画布缩放上下限 = 滑杆域 ÷ 100。<VueFlow> 的 :min-zoom / :max-zoom 直接绑
+ * 这两个常量(96 号票起不写字面量):滑杆两端与画布自己的边界同源,改滑杆域
+ * 就是同时改了两头,不需要再去视图里对账。 */
 export const ZOOM_MIN = ZOOM_SLIDER_MIN / 100
 export const ZOOM_MAX = ZOOM_SLIDER_MAX / 100
 

@@ -82,19 +82,31 @@ describe('ToolRail 工具岛(96 号票)', () => {
     ])
   })
 
-  it('「+」的载荷是按钮 client 坐标矩形的四边:量真实渲染矩形,不取事件坐标', () => {
+  it('「+」的载荷只带菜单锚点用得到的两条边:按钮 client 矩形的右缘与顶缘(量真实渲染矩形,不取事件坐标)', () => {
     const iface = railSource.match(/export interface ToolRailAnchor \{([^}]*)\}/)?.[1] ?? ''
-    expect([...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1])).toEqual([
-      'left',
-      'right',
-      'top',
-      'bottom',
-    ])
+    const fields = [...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1] ?? '')
+    // 菜单开在岛的右侧、与「+」纵向对齐:横取右缘、纵取顶缘——左缘与底缘
+    // 没人读,不进载荷。
+    expect(fields).toEqual(['right', 'top'])
     const fn = fnSource('onPlus')
     expect(fn).toContain('getBoundingClientRect()')
-    for (const side of ['left', 'right', 'top', 'bottom']) {
+    for (const side of fields) {
       expect(fn, side).toContain(`${side}: rect.${side}`)
     }
+  })
+
+  it('载荷的每个字段视图都读得到:onToolRailPlus 用到的 anchor.* 与载荷字段一一对应', () => {
+    const view = readFileSync(
+      fileURLToPath(new URL('../../views/CanvasEditorView.vue', import.meta.url)),
+      'utf8',
+    )
+    const start = view.indexOf('function onToolRailPlus(')
+    expect(start).toBeGreaterThan(-1)
+    const handler = view.slice(start, view.indexOf('\n}', start))
+    const iface = railSource.match(/export interface ToolRailAnchor \{([^}]*)\}/)?.[1] ?? ''
+    const fields = [...iface.matchAll(/^\s*(\w+): number$/gm)].map((m) => m[1] ?? '')
+    const read_ = [...new Set([...handler.matchAll(/\banchor\.(\w+)/g)].map((m) => m[1] ?? ''))]
+    expect(read_.sort()).toEqual([...fields].sort())
   })
 
   it('定位绑 viewDock.ts 的几何常量(距左、宽),CSS 里不再写第二份', () => {
@@ -146,5 +158,38 @@ describe('ToolRail 工具岛(96 号票)', () => {
   it('三键是 toggle,不做开启态:没有 aria-pressed,也没有开启态样式', () => {
     expect(template).not.toContain('aria-pressed')
     expect(style).not.toMatch(/aria-pressed|\.is-(?:open|on|active)/)
+  })
+
+  it('上传键带 uploading 入参:上传进行中是原生 disabled(右键菜单「上传」条目同款), hover 也不再提亮', () => {
+    // 实拍登记:上传进行中再点一次会唤起第二个文件对话框,那个文件被
+    // onUploadChange 的在途守卫静默丢弃——入口本身要禁掉。
+    const props = railSource.match(/defineProps<\{([\s\S]*?)\}>\(\)/)?.[1] ?? ''
+    expect(props).toMatch(/\buploading: boolean/)
+    const upload = buttonTags()[3] ?? ''
+    expect(attr(upload, 'aria-label')).toBe('上传')
+    expect(upload).toContain(':disabled="uploading"')
+    const disabled = cssRule('.rail-key:disabled {')
+    expect(disabled).toContain('opacity: 0.4')
+    expect(disabled).toContain('cursor: not-allowed')
+    // 提亮只在可用时发生:禁用态不响应 hover。
+    expect(cssRule('.rail-key:hover:not(:disabled) {')).toContain('background: var(--wash-soft)')
+    expect(style).not.toMatch(/\n\.rail-key:hover \{/)
+  })
+
+  it('白圆「+」带主按钮微动效:hover 上步 1px、按下回沉 0.985,时长走 150 / 90 两档 token,只在真指针环境生效', () => {
+    // transform 的过渡必须挂在按钮基形上:transition 是简写,写进 .rail-plus
+    // (0,1,0)会被 .tool-rail button(0,1,1)的那条 transition 整体压掉。
+    expect(cssRule('.tool-rail button {')).toContain('transform var(--dur-fast) var(--ease)')
+    const press = cssRule('.rail-plus:active:not(:disabled) {')
+    expect(press).toContain('transform: translateY(0) scale(0.985)')
+    expect(press).toContain('transition-duration: var(--dur-press)')
+    // 位移只在真指针环境的 @media 里:触屏不表演。
+    const media = style.slice(style.lastIndexOf('@media (hover: hover) and (pointer: fine) {'))
+    expect(media).toContain('.rail-plus:hover:not(:disabled) {')
+    expect(media).toContain('transform: translateY(-1px)')
+    expect(media).toContain('.rail-plus:active:not(:disabled) {')
+    expect(style.slice(0, style.indexOf('@media (hover: hover)'))).not.toContain('translateY(-1px)')
+    // 组件不自造时长与缓动。
+    expect(style).not.toMatch(/(?:transition|animation)(?:-duration)?:[^;]*\d+m?s\b/)
   })
 })

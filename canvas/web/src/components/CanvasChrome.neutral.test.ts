@@ -1,12 +1,14 @@
 // 95 号票:画布 chrome 去蓝的回验钉(readFileSync 范式,组件无挂载测试,
-// GenerationComposer.panel.test.ts 同款)。回验只看本分区(B2)的独占文件
-// —— 另两分区(底座与文档 / 节点卡与全屏层)在合并前仍有蓝调残留,全仓库
-// 收口由合并后的收口环节做。期望值取自票面与编排裁决,不从代码反推。
+// GenerationComposer.panel.test.ts 同款)。范围是画布 chrome 这一组文件 ——
+// 95 号票按分区实现时 B2 分区的文件集(三个分区已合并,这里按文件集保留:
+// 钉到声明级,比整棵树的回归钉细)。整棵树的收口在 src/style.palette.test.ts。
+// 期望值取自票面与编排裁决,不从代码反推。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-/** 本分区独占的源文件(相对 canvas/web/src);测试文件不在其列。 */
+/** 画布 chrome 的源文件(相对 canvas/web/src;95 号票 B2 分区的文件集,
+ * 分区已合并);测试文件不在其列。 */
 const OWNED = [
   'components/GenerationComposer.vue',
   'components/AssetPanel.vue',
@@ -117,6 +119,15 @@ describe('换色回验(画布 chrome 文件集)', () => {
     expect(assetPanel.slice(start, assetPanel.indexOf('}', start))).toContain(
       'background: rgba(var(--surface-raised-rgb), 0.72);',
     )
+  })
+
+  it('角色抽屉的音色状态徽章驳回态归失败绯(与节点卡的驳回徽章同款),不再取警报红', () => {
+    // 89 号票把 Character / Voice 节点卡的驳回徽章从警报红改归失败绯;抽屉里
+    // 绑定音色的这枚是 10-26 基线留下的,当时漏改 —— 两支红的混淆没清干净。
+    const rule = cssRule(readOwn()['components/AssetDrawer.vue'] ?? '', '\n.voice-badge.rejected {')
+    expect(rule.includes('background: rgba(var(--danger-rgb), 0.16);')).toBe(true)
+    expect(rule.includes('color: var(--danger);')).toBe(true)
+    expect(rule).not.toContain('--red-signal')
   })
 })
 

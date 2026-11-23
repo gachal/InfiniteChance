@@ -84,6 +84,17 @@ describe('新会话首屏(95 号票:五段自上而下,整体居中)', () => {
     expect(block).toContain('<p class="greeting-cap">')
   })
 
+  it('管理台「问候语」输入框的占位文案就是兜底问候语:这个字段显示为首屏大标题,不再写成输入框的口吻', () => {
+    // 95 号票把问候语的语义收窄为首屏大标题;占位文案是管理员对「这里填什么」
+    // 的第一印象,得与兜底一致。admin-web 没有自己的测试,这里读源码钉。
+    const admin = readFileSync(
+      fileURLToPath(new URL('../../../../admin-web/src/views/PetSettingsView.vue', import.meta.url)),
+      'utf8',
+    )
+    const placeholder = /<Textarea\s+v-model:value="greeting"\s+placeholder="([^"]*)"/.exec(admin)?.[1]
+    expect(placeholder).toBe('一起来创作点什么?')
+  })
+
   it('小字问候「Hi,{登录用户名}!」固定不可配置,用户名取自登录会话', () => {
     expect(panelSource.includes('const { client, username } = useAuth()')).toBe(true)
     // 句子在脚本里拼好(「Hi,」+ 用户名 +「!」);模板按多行形式只放这一个插值
@@ -121,7 +132,7 @@ describe('问候标题字级的活动范围', () => {
   it('--fs-greeting / --fs-greeting-hi 的消费者只有 AssistantPanel.vue', () => {
     const consumers = sourceFilesUnderSrc()
       .filter((file) => /--fs-greeting/.test(readFileSync(`${SRC_ROOT}/${file}`, 'utf8')))
-      // style.css 是 token 定义处(底座分区负责,本钉不假设它已合入)。
+      // style.css 是 token 定义处,不算消费者。
       .filter((file) => file !== 'style.css')
     expect(consumers).toEqual(['components/AssistantPanel.vue'])
   })

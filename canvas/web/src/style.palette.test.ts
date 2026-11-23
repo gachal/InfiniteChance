@@ -52,23 +52,116 @@ function outsideWhitelist(pattern: RegExp, allowed: ReadonlySet<string>): string
   return filesMatching(pattern).filter((file) => !allowed.has(file))
 }
 
-/** `--accent` 一族的登记出处(相对 canvas/web)。95 号票起工作灯蓝只在干活时
- * 亮,所以除 :root 定义与右键菜单的类型色外,在册的都是运行态。 */
-const ACCENT_FILES: ReadonlySet<string> = new Set([
-  // :root 的两条定义 + 节点卡运行态描边与呼吸胶囊(全局共享段)
-  'src/style.css',
-  // 分析节点运行态描边与「分析中」胶囊字
-  'src/components/nodes/AnalysisNode.vue',
-  // 生成记录里排队 / 运行中的状态字
-  'src/components/GenerationRecordsPanel.vue',
-  // 顶栏在途任务数
-  'src/components/editor/CanvasTopbar.vue',
-  // 右键菜单 .tone-accent:13 tone 之一,类型色照票不动(编排裁决 #3)
-  'src/components/editor/CanvasContextMenu.vue',
-  // 97 号票列表视图的在途状态角标,运行态的同款呈现——文件在并行分支上,
-  // 合并后会进来
-  'src/components/editor/CanvasListView.vue',
-])
+/** `--accent` 一族的逐行登记(相对 canvas/web)。95 号票起工作灯蓝只在干活时亮:
+ * 除 :root 的两条定义与右键菜单的类型色外,在册的都是运行态。按行登记而不是
+ * 按文件白名单——多一行少一行、哪一行换了写法都红。条目按路径序(与
+ * linesMatching 的输出同序);kind 说明该文件那几处归哪一类。 */
+const ACCENT_LINES: ReadonlyArray<{ file: string; lines: readonly string[]; kind: string }> = [
+  {
+    file: 'src/components/GenerationRecordsPanel.vue',
+    lines: ['color: var(--accent);'],
+    kind: '运行态③:排队 / 运行中的状态字',
+  },
+  {
+    file: 'src/components/editor/CanvasContextMenu.vue',
+    lines: ['background: rgba(var(--accent-rgb), 0.2);', 'color: var(--accent);'],
+    kind: '登记例外:.tone-accent(13 tone 之一,类型色照票不动——编排裁决 #3)',
+  },
+  {
+    file: 'src/components/editor/CanvasTopbar.vue',
+    lines: ['color: var(--accent);'],
+    kind: '运行态②:顶栏在途任务数',
+  },
+  {
+    file: 'src/components/nodes/AnalysisNode.vue',
+    lines: ['border-color: rgba(var(--accent-rgb), 0.85);', 'color: var(--accent);'],
+    kind: '运行态①:分析节点的运行态描边与「分析中…」胶囊字',
+  },
+  {
+    file: 'src/style.css',
+    lines: [
+      '--accent: #7aa2f7;',
+      '--accent-rgb: 122, 162, 247;',
+      'border-color: rgba(var(--accent-rgb), 0.85);',
+      'background-image: linear-gradient(rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.18));',
+      'color: var(--accent);',
+    ],
+    kind: ':root 定义 ×2 + 运行态①(节点卡运行态描边、运行胶囊的洗色层与字)',
+  },
+]
+
+/** 白色字面量:#fff / #ffffff / rgb(a)(255, 255, 255, …) / 色名 white。色名两侧
+ * 不接单词字符或连字符——white-space 这类属性名里的 white 不是色值。 */
+const WHITE_LITERAL = /#fff\b|#ffffff\b|rgba?\(\s*255\s*,\s*255\s*,\s*255\b|(?<![\w-])white(?![\w-])/i
+
+const styleCss = SOURCES.find(([file]) => file === 'src/style.css')?.[1] ?? ''
+
+/** style.css 里 :root 之外的正文:token 定义处可以写白,正文一律引用。 */
+function styleOutsideRoot(): string {
+  const start = styleCss.indexOf(':root {')
+  const end = styleCss.indexOf('\n}', start)
+  expect(start).toBeGreaterThan(-1)
+  expect(end).toBeGreaterThan(start)
+  return styleCss.slice(0, start) + styleCss.slice(end)
+}
+
+/** 整棵树里 :root 之外的白字面量命中行(「文件  去缩进的原文」):style.css
+ * 只看 :root 块之外,其余文件看全文(含注释,口径同 grep 回验)。 */
+function whiteLinesOutsideRoot(): string[] {
+  return SOURCES.flatMap(([file, source]) => {
+    const text = file === 'src/style.css' ? styleOutsideRoot() : source
+    return text
+      .split('\n')
+      .filter((line) => WHITE_LITERAL.test(line))
+      .map((line) => `${file}  ${line.trim()}`)
+  })
+}
+
+describe('白色字面量只许出现在 :root', () => {
+  it('整棵树只剩六处在册存量,其余一律走 token', () => {
+    // 在册存量 = 95 号票换白之前就有的,不在评审修复清单内、也不属于三张票的
+    // 改动面,去留待编排裁决:IP 封面回落字(IpListView / IpDetailView,压在企划
+    // 渐变上)、组框调色板的色块描边(GroupNode)、桌宠缺省形象的高光(CanvasPet,
+    // 形象不是界面)。收掉一处就从这里删一行;新增任何一处都红。
+    expect(whiteLinesOutsideRoot()).toEqual([
+      'src/components/CanvasPet.vue  inset 4px 6px 10px rgba(255, 255, 255, 0.28),',
+      'src/components/nodes/GroupNode.vue  border: 1px solid rgba(255, 255, 255, 0.35);',
+      'src/components/nodes/GroupNode.vue  border-color: rgba(255, 255, 255, 0.8);',
+      'src/views/IpDetailView.vue  color: rgba(255, 255, 255, 0.82);',
+      'src/views/IpDetailView.vue  color: rgba(255, 255, 255, 0.82);',
+      'src/views/IpListView.vue  color: rgba(255, 255, 255, 0.82);',
+    ])
+  })
+})
+
+/** 组件样式里画出来的焦点环:值不是 none 的 outline 声明(按行匹配)。否定前瞻
+ * 紧跟冒号——写成「先吃空格再前瞻」会被空格的回绕绕过去。 */
+const DRAWN_OUTLINE = /^[ \t]*outline:(?![ \t]*none[ \t]*;)[ \t]*[^;]+;/
+
+describe('焦点环只有全局一处(DESIGN.md:组件不再自写 focus 样式)', () => {
+  it('style.css 之外没有任何组件自己画 outline——只许 outline: none 把全局环压掉、改用描边表焦点', () => {
+    // 输入件「压掉全局环、描边转 --line-selected」是登记过的豁免;自己调一支
+    // 更柔的 outline 不是(AgentNode 两处 textarea 曾这么写)。全局 :focus-visible
+    // 的 2px 白环本身钉在 style.tokens.test.ts。
+    const drawn = SOURCES.filter(([file]) => file !== 'src/style.css').flatMap(([file, source]) =>
+      source
+        .split('\n')
+        .filter((line) => DRAWN_OUTLINE.test(line))
+        .map((line) => `${file}  ${line.trim()}`),
+    )
+    expect(drawn).toEqual([])
+  })
+})
+
+describe('运行态呼吸(pulse)只写一份', () => {
+  it('animation: pulse 的声明整棵树只有共享配方那一条,时长与缓动取 token', () => {
+    // 节点卡运行 pill(媒体族与分析节点)与列表卡状态角标同一条规则;agent-tool-pulse
+    // 是另一支关键帧(工具步骤点),不在此列。
+    expect(linesMatching(/animation:\s*pulse\b/)).toEqual([
+      'src/style.css  animation: pulse var(--dur-pulse) var(--ease-pulse) infinite;',
+    ])
+  })
+})
 
 /** 问候两档字级的定义处与唯一消费者。 */
 const GREETING_FILES: ReadonlySet<string> = new Set([
@@ -111,9 +204,38 @@ describe(':root 旧值零出现(不分大小写)', () => {
   })
 })
 
-describe('--accent 一族只许出现在白名单文件', () => {
-  it('有 --accent / --accent-rgb 的文件 ⊆ 在册清单(95 号票:工作灯蓝只在干活时亮)', () => {
-    expect(outsideWhitelist(/--accent/, ACCENT_FILES)).toEqual([])
+describe('--accent 一族逐行在册(95 号票:工作灯蓝只在干活时亮)', () => {
+  it('整棵树的命中行与登记逐行相等:11 行 = 2 条定义 + 7 处运行态 + .tone-accent 2 处登记例外', () => {
+    // 列表视图的在途角标自评审修复起取全局共享配方 .run-pill,组件里不再出现
+    // --accent;运行胶囊的洗色层与字只在 style.css 的那一份配方里。
+    expect(linesMatching(/--accent/)).toEqual(
+      ACCENT_LINES.flatMap((entry) => entry.lines.map((line) => `${entry.file}  ${line}`)),
+    )
+  })
+
+  it.each(ACCENT_LINES.map((entry) => [entry.file, entry.lines.length, entry.kind] as const))(
+    '%s:%i 行 —— %s',
+    (file) => {
+      const source = SOURCES.find(([name]) => name === file)?.[1] ?? ''
+      expect(source.split('\n').filter((line) => line.includes('--accent')).length).toBe(
+        ACCENT_LINES.find((entry) => entry.file === file)?.lines.length,
+      )
+    },
+  )
+})
+
+describe('警报红只作类型色板成员(--red-signal 逐行在册)', () => {
+  it('整棵树的命中行 = :root 两条定义 + 组框调色板 1 行 + 右键菜单 .tone-red 2 行;驳回与告警都不取它', () => {
+    // 89 号票起节点卡身份退役,驳回与告警一律走失败绯(DESIGN.md「混用两支红」)。
+    // 角色抽屉里绑定音色的驳回徽章曾是最后一处例外(10-26 基线遗留,评审修复
+    // 轮改归失败绯)——多出一行,就是又有谁把它当告警色借走了。
+    expect(linesMatching(/--red-signal/)).toEqual([
+      'src/components/editor/CanvasContextMenu.vue  background: rgba(var(--red-signal-rgb), 0.16);',
+      'src/components/editor/CanvasContextMenu.vue  color: var(--red-signal);',
+      'src/components/nodes/GroupNode.vue  --tone-rgb: var(--red-signal-rgb);',
+      'src/style.css  --red-signal: #f87171;',
+      'src/style.css  --red-signal-rgb: 248, 113, 113;',
+    ])
   })
 })
 
