@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  COMPOSER_AVOID_GAP,
+  CANVAS_FLOAT_GAP,
   loadMinimapOpen,
   saveMinimapOpen,
   sliderToZoom,
@@ -145,11 +145,11 @@ describe('viewDock 小地图开关的 localStorage 存取(跟人不跟画布)', 
 })
 
 describe('viewDock 几何常量(96 号票票面数值)', () => {
-  it('工具岛宽 56 距左 14;胶囊条高 38 距左 14 距下 14;对话框避让间距 12', () => {
-    // 期望值出自票面,硬编码断言防静默漂移:两件浮面的定位与后续的
-    // 对话框避让都读这组数,改这里必须连组件与避让一起改。
+  it('工具岛宽 56 距左 14;胶囊条高 38 距左 14 距下 14;浮面间距 12', () => {
+    // 期望值出自票面,硬编码断言防静默漂移:两件浮面的定位、生成对话框的
+    // 避让与小地图到胶囊条的距离都读这组数,改这里必须连组件与避让一起改。
     expect([TOOL_RAIL_WIDTH, TOOL_RAIL_LEFT]).toEqual([56, 14])
     expect([VIEW_DOCK_HEIGHT, VIEW_DOCK_LEFT, VIEW_DOCK_BOTTOM]).toEqual([38, 14, 14])
-    expect(COMPOSER_AVOID_GAP).toBe(12)
+    expect(CANVAS_FLOAT_GAP).toBe(12)
   })
 })

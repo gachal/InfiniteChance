@@ -232,12 +232,20 @@ describe('小地图改开关(96 号票)', () => {
     expect(toggle).toContain('saveMinimapOpen(minimapOpen.value)')
   })
 
-  it('开着时浮在胶囊条正上方:左缘与胶囊条齐平,底缘 = 胶囊条上缘 + 避让间距,数值取自 viewDock.ts 常量', () => {
+  it('开着时浮在胶囊条正上方:左缘与胶囊条齐平,底缘 = 胶囊条上缘 + 浮面间距,数值取自 viewDock.ts 常量', () => {
     expect(shell).toContain('left: `${VIEW_DOCK_LEFT}px`')
-    expect(shell).toContain('bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + COMPOSER_AVOID_GAP}px`')
-    for (const name of ['VIEW_DOCK_LEFT', 'VIEW_DOCK_BOTTOM', 'VIEW_DOCK_HEIGHT', 'COMPOSER_AVOID_GAP']) {
+    expect(shell).toContain('bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + CANVAS_FLOAT_GAP}px`')
+    for (const name of ['VIEW_DOCK_LEFT', 'VIEW_DOCK_BOTTOM', 'VIEW_DOCK_HEIGHT', 'CANVAS_FLOAT_GAP']) {
       expect(viewDockImports, name).toContain(name)
     }
+  })
+
+  it('浮面间距不借用对话框专用的名字:viewDock.ts 里不再有 COMPOSER_AVOID_GAP(它也被小地图与胶囊条的间距用)', () => {
+    // 名字要如实反映两种用法——对话框避让工具岛 / 胶囊条,以及小地图浮在
+    // 胶囊条上方——否则下一个读者会以为改它只影响对话框。
+    const viewDock = read('../viewDock.ts')
+    expect(viewDock).toContain('export const CANVAS_FLOAT_GAP = 12')
+    expect(viewDock).not.toContain('COMPOSER_AVOID_GAP')
   })
 
   it('定位壳清掉 vue-flow 面板自带的 15px 外边距:小地图自身的边缘才落在常量上', () => {

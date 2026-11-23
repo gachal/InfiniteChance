@@ -166,7 +166,7 @@ import { canInsertRecord } from '../records'
 import { cascadeAnchor, newNodeAnchor } from '../placement'
 import { loadPetCollapsed, savePetCollapsed } from '../canvasPet'
 import {
-  COMPOSER_AVOID_GAP,
+  CANVAS_FLOAT_GAP,
   loadMinimapOpen,
   saveMinimapOpen,
   TOOL_RAIL_MENU_GAP,
@@ -5292,14 +5292,15 @@ function backToList(): void {
              控件与交互锁 96 号票退役,放大 / 缩小 / 回全景并入视图胶囊条。
              <MiniMap> 不透传 style / class(inheritAttrs: false,只把 position 与
              class 交给内层面板),偏移经外层定位壳给:左缘与胶囊条齐平,底缘 =
-             胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。97 号票:列表视图下
+             胶囊条上缘 + 一档浮面间距(CANVAS_FLOAT_GAP,与生成对话框的避让
+             间距同一个常量)。97 号票:列表视图下
              不渲染(藏而不关 —— 开关态照旧,回画布即恢复)。 -->
         <div
           v-if="minimapOpen && !listView"
           class="canvas-minimap"
           :style="{
             left: `${VIEW_DOCK_LEFT}px`,
-            bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + COMPOSER_AVOID_GAP}px`,
+            bottom: `${VIEW_DOCK_BOTTOM + VIEW_DOCK_HEIGHT + CANVAS_FLOAT_GAP}px`,
           }"
         >
           <MiniMap
