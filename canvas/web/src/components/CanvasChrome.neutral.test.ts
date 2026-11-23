@@ -120,6 +120,15 @@ describe('换色回验(画布 chrome 文件集)', () => {
       'background: rgba(var(--surface-raised-rgb), 0.72);',
     )
   })
+
+  it('角色抽屉的音色状态徽章驳回态归失败绯(与节点卡的驳回徽章同款),不再取警报红', () => {
+    // 89 号票把 Character / Voice 节点卡的驳回徽章从警报红改归失败绯;抽屉里
+    // 绑定音色的这枚是 10-26 基线留下的,当时漏改 —— 两支红的混淆没清干净。
+    const rule = cssRule(readOwn()['components/AssetDrawer.vue'] ?? '', '\n.voice-badge.rejected {')
+    expect(rule.includes('background: rgba(var(--danger-rgb), 0.16);')).toBe(true)
+    expect(rule.includes('color: var(--danger);')).toBe(true)
+    expect(rule).not.toContain('--red-signal')
+  })
 })
 
 describe('主操作 = 白底墨字(--primary / --primary-ink,hover --primary-hover)', () => {

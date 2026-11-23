@@ -224,6 +224,21 @@ describe('--accent 一族逐行在册(95 号票:工作灯蓝只在干活时亮)'
   )
 })
 
+describe('警报红只作类型色板成员(--red-signal 逐行在册)', () => {
+  it('整棵树的命中行 = :root 两条定义 + 组框调色板 1 行 + 右键菜单 .tone-red 2 行;驳回与告警都不取它', () => {
+    // 89 号票起节点卡身份退役,驳回与告警一律走失败绯(DESIGN.md「混用两支红」)。
+    // 角色抽屉里绑定音色的驳回徽章曾是最后一处例外(10-26 基线遗留,评审修复
+    // 轮改归失败绯)——多出一行,就是又有谁把它当告警色借走了。
+    expect(linesMatching(/--red-signal/)).toEqual([
+      'src/components/editor/CanvasContextMenu.vue  background: rgba(var(--red-signal-rgb), 0.16);',
+      'src/components/editor/CanvasContextMenu.vue  color: var(--red-signal);',
+      'src/components/nodes/GroupNode.vue  --tone-rgb: var(--red-signal-rgb);',
+      'src/style.css  --red-signal: #f87171;',
+      'src/style.css  --red-signal-rgb: 248, 113, 113;',
+    ])
+  })
+})
+
 describe('问候标题字级只给助手首屏', () => {
   it('--fs-greeting / --fs-greeting-hi 的引用文件 ⊆ { style.css, AssistantPanel.vue }', () => {
     // 前缀匹配:`--fs-greeting` 盖住 `--fs-greeting-hi`。
