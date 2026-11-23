@@ -226,16 +226,32 @@ defineExpose({ cancelRenaming })
 
 /* 不撑满剩余宽度(97 号票):表单一撑满,紧随其后的「画布 / 列表」分段在
    改名态会被推到右侧、改完名又跳回画布名旁;右对齐由 .topbar-right 自己
-   负责,不再借表单占位。 */
+   负责,不再借表单占位。
+   表单宽度 = 内容宽 = 输入框 320 + 两道间距 + 两个按钮的自然宽(不写死数字)。
+   它是顶栏里 flex: 0 1 auto 的 flex item,要让开的宽度全从这里出:min-width: 0
+   覆盖 flex item 缺省的自动最小宽,否则表单根本缩不动。 */
 .rename-form {
   display: flex;
   gap: var(--sp-sm);
+  min-width: 0;
 }
 
-/* 基准宽 320px、顶栏过窄时可缩:表单不再撑满后,输入框的宽度由这里给足
-   (此前靠 flex: 1 + max-width 在撑满的表单里长到 320)。 */
+/* 改名态下顶栏上只有输入框能让位:其余各件(面包屑 / 分段控件 / 右侧组)不
+   收缩 —— 否则顶栏一窄它们会跟着缩、被挤成逐字换行。空间不够时先缩输入框,
+   再不够就溢出(最低可用档以下不做兜底)。 */
+.topbar:has(> .rename-form) > :not(.rename-form) {
+  flex-shrink: 0;
+}
+
+/* 输入框宽 320px、顶栏过窄时可缩(此前靠 flex: 1 + max-width 在撑满的表单里
+   长到 320)。320 写成 width 而不是 flex-basis:浏览器把子项的 width 计入父级的
+   内容宽,不计 flex-basis —— 写 flex: 0 1 320px 时表单只拿到输入框的内在宽
+   (约 180px),再让表单内各项按比例收缩,两个按钮被压成单字换行(真实页面
+   复验抓到的回归)。min-width: 0 同理覆盖自动最小宽,缩的时候才轮得到它。 */
 .rename-form input {
-  flex: 0 1 320px;
+  flex: 0 1 auto;
+  width: 320px;
+  min-width: 0;
   background: var(--wash-soft);
   border: 1px solid var(--line-control);
   border-radius: var(--r-md);
@@ -248,6 +264,12 @@ defineExpose({ cancelRenaming })
 .rename-form input:focus {
   border-color: var(--line-selected);
   outline: none;
+}
+
+/* 两个按钮不收缩、不换行:宽度是自然宽,高度与常态按钮一致。 */
+.rename-form button {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* 右侧组(助手 / 桌宠开关 / 保存状态 / 在途任务数):间距与顶栏本体同档。
