@@ -847,7 +847,8 @@ function submitForm(): void {
 <style scoped>
 /* 89 号票起卡面骨架/标题/任务态/占位/失败件走 style.css 节点共享骨架段,
    组件只留宽度、网格布局与独有内部件;内部紫罗兰残留全部单色化——
-   表单标签落次级字阶、交互 accent 走工作灯蓝、chip 中性 wash。 */
+   表单标签落次级字阶、chip 中性 wash;95 号票起卡内交互一律白系
+   (滑杆/开关 accent 与生成键走主操作白),工作灯蓝只留给运行态。 */
 .node {
   width: 300px;
   display: grid;
@@ -867,7 +868,7 @@ audio {
   display: block;
 }
 
-/* 无边框协议:填充代描边,焦点走全局 focus-visible accent 轮廓。 */
+/* 无边框协议:填充代描边,焦点走全局 focus-visible 白色轮廓(95 号票)。 */
 .field {
   width: 100%;
   box-sizing: border-box;
@@ -922,8 +923,8 @@ select.field option {
 }
 
 /* 旋律保持强度行(80 号票):标签 + 滑杆 + 实时数值一行排开(音效秒数
- * 行同款布局);滑杆走工作灯蓝(全局交互色),数值 tabular-nums 对齐,
- * 语义小注单独一行落微字号。 */
+ * 行同款布局);滑杆 accent 走主操作白(95 号票:工作灯蓝只代表运行态),
+ * 数值 tabular-nums 对齐,语义小注单独一行落微字号。 */
 .strength-row {
   display: flex;
   align-items: center;
@@ -941,7 +942,7 @@ select.field option {
 .strength-input {
   flex: 1;
   min-width: 0;
-  accent-color: var(--accent);
+  accent-color: var(--primary);
 }
 
 .strength-value {
@@ -1009,7 +1010,7 @@ select.field option {
 
 .action.translate {
   background: var(--wash-fill);
-  color: var(--estimate-ink);
+  color: var(--text-secondary);
   padding: 4px 10px;
 }
 
@@ -1024,7 +1025,7 @@ select.field option {
 
 .song-toggle input {
   align-self: center;
-  accent-color: var(--accent);
+  accent-color: var(--primary);
 }
 
 .song-toggle span {
@@ -1050,11 +1051,13 @@ select.field option {
   font-size: var(--fs-micro);
 }
 
+/* 中性动作钮:字落次级字色(95 号票:原预估灰蓝 token 退役,成本是信息
+   不是警报——成本文案另见 .estimate)。 */
 .action {
   border: none;
   border-radius: var(--r-md);
   background: var(--wash-fill);
-  color: var(--estimate-ink);
+  color: var(--text-secondary);
   padding: 6px 12px;
   cursor: pointer;
   font-size: var(--fs-label);
@@ -1065,16 +1068,16 @@ select.field option {
   cursor: default;
 }
 
-/* 主动作(生成)升工作灯蓝实心:与 composer 发送键同一语义。 */
+/* 主动作(生成)是主操作面:白底墨字,与 composer 发送键同一语义(95 号票)。 */
 .action.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 600;
   transition: background-color var(--dur-fast) var(--ease);
 }
 
 .action.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .form-error {
