@@ -191,3 +191,79 @@ describe('整页列表覆盖层挂进画布区(97 号票:画布不卸载、单�
     expect(locate).toBeGreaterThan(back)
   })
 })
+
+/** 模板里某个组件的全部开标签(挑选链这类多挂载位的组件用)。 */
+function tagsOf(name: string): string[] {
+  return [...markup.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'g'))].map((m) => m[0])
+}
+
+/** 某个开标签上的 v-if / v-else-if 条件表达式。 */
+function conditionOf(tag: string): string | undefined {
+  return tag.match(/\bv-(?:if|else-if)="([^"]*)"/)?.[1]
+}
+
+describe('列表视图下不渲染:小地图 / 工具岛 / 视图胶囊条(97 号票:藏而不关)', () => {
+  it('小地图的定位壳:原开关态 minimapOpen 仍在条件里,叠上 !listView', () => {
+    const shell = markup.slice(markup.lastIndexOf('<div', markup.indexOf('<MiniMap')), markup.indexOf('<MiniMap'))
+    expect(shell).toContain('v-if="minimapOpen && !listView"')
+  })
+
+  it('工具岛与视图胶囊条:加载遮罩守卫照旧,叠上 !listView', () => {
+    expect(conditionOf(openTag('ToolRail'))).toBe('!loading && !listView')
+    expect(conditionOf(openTag('ViewDock'))).toBe('!loading && !listView')
+  })
+})
+
+describe('列表视图下不渲染:桌宠 / 生成对话框 / 右缘面板(97 号票:藏而不关)', () => {
+  it.each([
+    ['桌宠', 'CanvasPet', '!petCollapsed && !assistantPanelOpen'],
+    ['生成对话框', 'GenerationComposer', 'composerVisible'],
+    ['素材面板', 'AssetPanel', 'assetPanelOpen'],
+    ['生成记录面板', 'GenerationRecordsPanel', 'recordsPanelOpen'],
+    ['助手面板', 'AssistantPanel', 'assistantPanelOpen'],
+    ['Agent 历史面板', 'AgentHistoryPanel', 'historyNode'],
+  ] as const)('%s:原开关态原样留在条件里,叠上 !listView', (_name, component, openState) => {
+    expect(conditionOf(openTag(component))).toBe(`${openState} && !listView`)
+  })
+
+  it('素材挑选链:7 个 AssetPicker 分支各自带上 !listView(漏一支,那一支的挑选面板就会浮到列表上)', () => {
+    const pickers = tagsOf('AssetPicker')
+    expect(pickers).toHaveLength(7)
+    expect(pickers.map(conditionOf)).toEqual([
+      'composerPickerOpen && !listView',
+      'pickerNode && !listView',
+      'levelPickerNode && !listView',
+      'voicePickerNode && !listView',
+      'coverPickerNode && !listView',
+      'relyricPickerNode && !listView',
+      'panoramaPickerNode && !listView',
+    ])
+  })
+
+  it('藏而不关:进列表不改任何面板与挑选态的开关,回画布即恢复', () => {
+    const enter = fnSource('setListView')
+    expect(enter).not.toContain('closeAllSidePanels')
+    expect(enter).not.toMatch(/\b(?:assetPanelOpen|recordsPanelOpen|assistantPanelOpen|composerPickerOpen)\.value = false/)
+    expect(enter).not.toMatch(/\b(?:historyNodeId|pickerNodeId|levelPickerNodeId|voicePickerNodeId|coverPickerNodeId|relyricPickerNodeId|panoramaPickerNodeId)\.value = ''/)
+  })
+})
+
+describe('进列表时取消画布区里的瞬态(97 号票,裁决 #2)', () => {
+  it('右键菜单、连线态、画框态、生成对话框的参数面板:它们是临时模式,不悬在被盖住的画布上', () => {
+    const enter = fnSource('setListView')
+    expect(enter).toContain('closeContextMenu()')
+    expect(enter).toContain('connection.cancel()')
+    expect(enter).toContain('cancelGroupDraw()')
+    expect(enter).toContain('composerPanelOpen.value = false')
+  })
+
+  it('只在进列表时取消:回画布不碰这些状态;帮助浮层不在取消之列(叠在列表上无妨)', () => {
+    const enter = fnSource('setListView')
+    const back = enter.indexOf('if (!next) {')
+    expect(back).toBeGreaterThan(-1)
+    for (const cancel of ['closeContextMenu()', 'connection.cancel()', 'cancelGroupDraw()', 'composerPanelOpen.value = false']) {
+      expect(enter.indexOf(cancel), cancel).toBeGreaterThan(back)
+    }
+    expect(enter).not.toContain('helpOpen')
+  })
+})

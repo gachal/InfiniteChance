@@ -114,7 +114,8 @@ describe('工具岛挂进画布区(96 号票)', () => {
   })
 
   it('加载遮罩在时不渲染:遮罩本就挡住画布,岛不浮到它上面去', () => {
-    expect(openTag('ToolRail')).toContain('v-if="!loading"')
+    // 97 号票起条件是「!loading 且不在列表视图」的合取,这里只钉加载守卫在前。
+    expect(openTag('ToolRail')).toMatch(/v-if="!loading(?:\s|")/)
   })
 })
 
@@ -144,7 +145,8 @@ describe('视图胶囊条挂进画布区(96 号票)', () => {
     expect(dock).toBeGreaterThan(markup.lastIndexOf('</VueFlow>'))
     expect(dock).toBeLessThan(markup.indexOf('<GenerationComposer'))
     expect(dock).toBeLessThan(markup.indexOf('ref="uploadInputEl"'))
-    expect(openTag('ViewDock')).toContain('v-if="!loading"')
+    // 97 号票起条件是「!loading 且不在列表视图」的合取,这里只钉加载守卫在前。
+    expect(openTag('ViewDock')).toMatch(/v-if="!loading(?:\s|")/)
   })
 
   it('组件声明的每个 prop 与 emit 都有对应绑定,不多不少', () => {
@@ -219,7 +221,9 @@ describe('小地图改开关(96 号票)', () => {
   const shell = markup.slice(markup.lastIndexOf('<div', markup.indexOf('<MiniMap')), markup.indexOf('<MiniMap'))
 
   it('由 v-if 开关控制、默认收起:开关态读自 loadMinimapOpen,切换即存', () => {
-    expect(shell.includes('v-if="minimapOpen"') || openTag('MiniMap').includes('v-if="minimapOpen"')).toBe(true)
+    // 97 号票起定位壳的条件是「minimapOpen 且不在列表视图」的合取,这里只钉
+    // 开关态在前(完整条件在 CanvasEditorView.listViewWiring.test.ts)。
+    expect(shell).toMatch(/v-if="minimapOpen(?:\s|")/)
     expect(script).toContain('const minimapOpen = ref(loadMinimapOpen())')
     const toggle = fnSource('toggleMinimap')
     expect(toggle).toContain('minimapOpen.value = !minimapOpen.value')

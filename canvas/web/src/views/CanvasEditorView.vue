@@ -3649,12 +3649,24 @@ function toggleMinimap(): void {
 // —— 组件重建即回「画布」。来回切换不碰 <VueFlow>(不卸载、不改尺寸与
 // 显示、不调 fitView):视口靠 vue-flow 自己的状态原样留着;把画布藏成
 // display: none 会让视口 helper 退化成空操作,回画布后 fitView / 定位都
-// 不生效。
+// 不生效。列表视图下画布 chrome 一概不渲染(模板各挂载点 && !listView)
+// —— 藏而不关:面板的开关态原样保留,回画布即恢复。
 const listView = ref(false)
 
 /** 切视图的唯一入口(顶栏分段、点卡片、空态「回画布」、Esc 都走这里)。 */
 function setListView(next: boolean): void {
   listView.value = next
+  if (!next) {
+    return
+  }
+  // 进列表时取消画布区里的瞬态:右键菜单 / 连线态 / 画框态 / 生成对话框的
+  // 参数面板是临时模式,悬在被盖住的画布上会让 Esc 次序变复杂。面板的开关
+  // 态不动(藏而不关,见段注释);帮助浮层也不动 —— 它是纯信息,叠在列表
+  // 上无妨,Esc 先收它再回画布。
+  closeContextMenu()
+  connection.cancel()
+  cancelGroupDraw()
+  composerPanelOpen.value = false
 }
 
 /** 列表视图的节点入参(图内数组序)。视图里唯一的节点数组是 vue-flow 的
@@ -5244,9 +5256,10 @@ function backToList(): void {
              控件与交互锁 96 号票退役,放大 / 缩小 / 回全景并入视图胶囊条。
              <MiniMap> 不透传 style / class(inheritAttrs: false,只把 position 与
              class 交给内层面板),偏移经外层定位壳给:左缘与胶囊条齐平,底缘 =
-             胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。 -->
+             胶囊条上缘 + 一档避让间距(数值绑 viewDock.ts)。97 号票:列表视图下
+             不渲染(藏而不关 —— 开关态照旧,回画布即恢复)。 -->
         <div
-          v-if="minimapOpen"
+          v-if="minimapOpen && !listView"
           class="canvas-minimap"
           :style="{
             left: `${VIEW_DOCK_LEFT}px`,
@@ -5528,9 +5541,10 @@ function backToList(): void {
            --z-canvas-float)。三键接右键菜单「面板」段的同一批处理函数(toggle
            语义,右缘面板互斥照旧);「+」经 onToolRailPlus 开同一份菜单,自这里
            添加的节点落视口中心。加载遮罩在时不渲染:遮罩本就挡着画布交互,
-           岛浮到它上面会让加载途中添加的节点被随后的整图覆盖吞掉。 -->
+           岛浮到它上面会让加载途中添加的节点被随后的整图覆盖吞掉。97 号票:
+           列表视图下不渲染(藏而不关)。 -->
       <ToolRail
-        v-if="!loading"
+        v-if="!loading && !listView"
         @plus="onToolRailPlus"
         @toggle-assets="toggleAssetPanel"
         @toggle-records="toggleRecordsPanel"
@@ -5540,9 +5554,9 @@ function backToList(): void {
            --z-canvas-float,源序同工具岛在生成对话框之前)。缩放态喂 viewport.zoom;
            帮助键与右键菜单「帮助」条目是同一句 toggle(「?」键开路径上「灯箱 /
            编辑层在场不叠开」的守卫只对键盘有意义:那些层在场时遮罩本来就挡住
-           了按钮)。 -->
+           了按钮)。97 号票:列表视图下不渲染(藏而不关)。 -->
       <ViewDock
-        v-if="!loading"
+        v-if="!loading && !listView"
         :zoom="viewport.zoom"
         :minimap-open="minimapOpen"
         @fit="fitToView"
@@ -5556,9 +5570,12 @@ function backToList(): void {
            单击唤出助手面板,拖动改位置(按画布存 localStorage),与
            vue-flow 无交互、不进节点层(--z-pet 独立档)。
            2026-11-19 增补:助手面板开着时桌宠不渲染、关面板自动回来
-           (顶栏入口开面板同样生效),不变量 = 面板开 ⟺ 桌宠不渲染。 -->
+           (顶栏入口开面板同样生效),不变量 = 面板开 ⟺ 桌宠不渲染。
+           97 号票:从这里到素材挑选链,画布区里的浮面(桌宠 / 生成对话框 /
+           右缘面板 / 挑选链)在列表视图下都不渲染 —— 藏而不关:各自的开关态
+           原样保留,回画布即恢复。 -->
       <CanvasPet
-        v-if="!petCollapsed && !assistantPanelOpen"
+        v-if="!petCollapsed && !assistantPanelOpen && !listView"
         :canvas-id="canvasId"
         :config="petConfig"
         @activate="openAssistantFromPet"
@@ -5596,7 +5613,7 @@ function backToList(): void {
         />
       </div>
       <GenerationComposer
-        v-if="composerVisible"
+        v-if="composerVisible && !listView"
         :style="composerStyle"
         :mode="composerMode"
         :mode-locked="composerModeLocked"
@@ -5642,13 +5659,13 @@ function backToList(): void {
         @send="onComposerSend"
       />
       <AssetPanel
-        v-if="assetPanelOpen"
+        v-if="assetPanelOpen && !listView"
         :ip-id="canvasIPID || undefined"
         :upload-ip-id="canvasIPID || undefined"
         @insert="insertAsset"
       />
       <GenerationRecordsPanel
-        v-if="recordsPanelOpen"
+        v-if="recordsPanelOpen && !listView"
         :tasks="taskRecords"
         @locate="locateRecordTask"
         @insert="insertRecordTask"
@@ -5658,7 +5675,7 @@ function backToList(): void {
            刷新本地风格缓存。92 号票接缝:桌宠配置的问候语/建议 chips/
            缺省模型作新会话首屏与模型初值(热生效)。 -->
       <AssistantPanel
-        v-if="assistantPanelOpen"
+        v-if="assistantPanelOpen && !listView"
         :canvas-id="canvasId"
         :prompt-models="promptModels"
         :host="assistantHost"
@@ -5671,7 +5688,7 @@ function backToList(): void {
       <!-- 32 号票:Agent 会话历史面板与素材选择面板,绑定单个 Agent 节点
            (按节点 id 换 key 重挂),节点被删时随 computed 自动消失。 -->
       <AgentHistoryPanel
-        v-if="historyNode"
+        v-if="historyNode && !listView"
         :key="`history-${historyNode.id}`"
         :messages="historyMessages"
         @clear="clearAgentHistory(historyNode.id)"
@@ -5681,7 +5698,7 @@ function backToList(): void {
            模式切换重挂,白名单与过滤档随行重置);32 号票 Agent 素材选择
            面板泛化为同一组件。两面板互斥(右缘面板纪律)。 -->
       <AssetPicker
-        v-if="composerPickerOpen"
+        v-if="composerPickerOpen && !listView"
         :key="`composer-picker-${composerMode}`"
         title="挑选参考素材"
         :kind-whitelist="composerPickerKinds"
@@ -5694,7 +5711,7 @@ function backToList(): void {
         @close="composerPickerOpen = false"
       />
       <AssetPicker
-        v-else-if="pickerNode"
+        v-else-if="pickerNode && !listView"
         :key="`picker-${pickerNode.id}`"
         title="选择参考素材"
         :kind-whitelist="['image', 'video']"
@@ -5707,7 +5724,7 @@ function backToList(): void {
       <!-- 55 号票:关卡卡画面槽的素材挑选面板(scope=ip 默认),节点被删
            时随 computed 自动消失。 -->
       <AssetPicker
-        v-else-if="levelPickerNode"
+        v-else-if="levelPickerNode && !listView"
         :key="`level-picker-${levelPickerNode.id}`"
         title="挑选画面参考"
         :kind-whitelist="['image']"
@@ -5720,7 +5737,7 @@ function backToList(): void {
       <!-- 57 号票:音色克隆样本的挑选面板(白名单仅音频),点选即绑样本,
            再点取消;≤10MB 与音频种类的前置守卫在节点表单侧。 -->
       <AssetPicker
-        v-else-if="voicePickerNode"
+        v-else-if="voicePickerNode && !listView"
         :key="`voice-picker-${voicePickerNode.id}`"
         title="挑选声音样本"
         :kind-whitelist="['audio']"
@@ -5733,7 +5750,7 @@ function backToList(): void {
       <!-- 78 号票:翻唱参考音频的挑选面板(白名单仅音频),点选即绑、
            再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
       <AssetPicker
-        v-else-if="coverPickerNode"
+        v-else-if="coverPickerNode && !listView"
         :key="`cover-picker-${coverPickerNode.id}`"
         title="挑选参考音频"
         :kind-whitelist="['audio']"
@@ -5746,7 +5763,7 @@ function backToList(): void {
       <!-- 79 号票:同曲换词参考原曲的挑选面板(白名单仅音频),点选即绑、
            再点取消(恰好 1 条);不做大小/时长守卫(上游裁决 4xx 透出)。 -->
       <AssetPicker
-        v-else-if="relyricPickerNode"
+        v-else-if="relyricPickerNode && !listView"
         :key="`relyric-picker-${relyricPickerNode.id}`"
         title="挑选参考原曲"
         :kind-whitelist="['audio']"
@@ -5760,7 +5777,7 @@ function backToList(): void {
            再点取消(恰好 1 条);不做尺寸守卫 —— 人像/物体由上游场景审核
            400 透出。 -->
       <AssetPicker
-        v-else-if="panoramaPickerNode"
+        v-else-if="panoramaPickerNode && !listView"
         :key="`panorama-picker-${panoramaPickerNode.id}`"
         title="挑选参考场景图"
         :kind-whitelist="['image']"
@@ -5770,6 +5787,9 @@ function backToList(): void {
         @toggle="onPanoramaPickToggle(panoramaPickerNode.id, $event)"
         @close="closePanoramaPicker"
       />
+      <!-- 97 号票:往下的全屏层(四个编辑层 / 全景查看层 / 灯箱)不加 !listView
+           守卫 —— 它们 fixed 铺满全视口、连顶栏一起盖住,开着时点不到顶栏的
+           「列表」段,与列表视图无法并存。 -->
       <!-- 40 号票:预演台全屏编辑层(Teleport 到 body),场景改动走同一条
            scene-change 落盘链;渲染帧大图经编辑器级灯箱打开(灯箱入口收进
            编辑层,33 号票对图片/视频节点不变)。 -->
