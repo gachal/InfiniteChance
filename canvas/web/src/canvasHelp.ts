@@ -53,7 +53,7 @@ const BOUNDARY_NOTES: string[] = [
  * 提示行 96 号票退役后,这里是键位速查的唯一一处)。 */
 const GLOBAL_KEYS: HelpKeyEntry[] = [
   { keys: '?', label: '打开/关闭本帮助' },
-  { keys: 'Esc', label: '逐层退出(栈顶先收:灯箱 → 右键菜单 → 帮助 → 面板 → 编辑层)' },
+  { keys: 'Esc', label: '逐层退出(栈顶先收:灯箱 → 右键菜单 → 帮助 → 列表视图 → 面板 → 编辑层)' },
   { keys: 'Enter', label: '生成对话框内直接发送' },
   { keys: 'Shift+Enter', label: '对话框内换行' },
   { keys: 'F', label: '画布回全景' },

@@ -63,7 +63,9 @@ function categoryOf(type: CanvasNodeType): Exclude<CanvasListFilter, 'all'> {
 
 /** 文字回落链(按类型的候选字段,顺序即回落顺序;空数组 = 该类型恒留空)。
  * analysis 的 text 是分析结果、不是提示词,不进链;character 的名字不在
- * data 里(不去角色目录查);panorama / previz 没有提示词字段。 */
+ * data 里(不去角色目录查);panorama / previz 没有提示词字段。audio 的
+ * text 是用户敲的台词(tts 来源没有 prompt),与 Agent 的 text 同类:没有
+ * prompt 时回落到它的首行。 */
 const TEXT_FIELDS: Record<CanvasNodeType, readonly string[]> = {
   agent: ['text'],
   image: ['prompt'],
@@ -75,7 +77,7 @@ const TEXT_FIELDS: Record<CanvasNodeType, readonly string[]> = {
   name: ['title'],
   level: ['name'],
   voice: ['name', 'voice_prompt'],
-  audio: ['prompt'],
+  audio: ['prompt', 'text'],
   script: ['title'],
   group: [],
   panorama: [],
