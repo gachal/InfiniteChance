@@ -184,4 +184,14 @@ describe('界面件次要按钮:同底 + line-control 描边,hover 升 line-acti
       expect(cssRule(sources[file] ?? '', selector).includes('border: none;'), `${file} ${selector}`).toBe(true)
     }
   })
+
+  it('素材卡片动作区「下载」:描边不再被基形压掉;着色实心的「插入」自带无描边', () => {
+    const panel = readOwn()['components/AssetPanel.vue'] ?? ''
+    // 基形 `.actions button, .actions a` 是元素级规则(0,2,1),恒胜 `.download`
+    // (0,2,0)——它不碰 border,描边归各变体自己声明。
+    expect(cssRule(panel, '\n.actions button,').includes('border: none')).toBe(false)
+    expect(buttonBaseRulesKillingBorder(panel)).toEqual([])
+    expect(cssRule(panel, '\n.download {').includes('border: 1px solid var(--line-control);')).toBe(true)
+    expect(cssRule(panel, '\n.insert {').includes('border: none;')).toBe(true)
+  })
 })
