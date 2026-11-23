@@ -159,11 +159,14 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   font-size: var(--fs-label);
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease);
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 
 .help-close:hover {
   background: var(--wash-fill);
+  border-color: var(--line-action);
   color: var(--text-bright);
 }
 

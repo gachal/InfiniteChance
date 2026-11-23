@@ -28,7 +28,7 @@ defineProps<{ text: string }>()
   padding: 8px 16px;
   border-radius: var(--r-lg);
   background: rgba(var(--surface-card-rgb), 0.95);
-  border: 1px solid rgba(var(--accent-rgb), 0.4);
+  border: 1px solid var(--line-action);
   color: var(--text-bright);
   font-size: var(--fs-body);
   line-height: 1.5;

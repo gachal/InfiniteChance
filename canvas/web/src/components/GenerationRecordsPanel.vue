@@ -321,8 +321,8 @@ function statusClass(task: CanvasTask): string {
 .bg-flag {
   padding: 1px 6px;
   border-radius: var(--r-sm);
-  background: rgba(var(--accent-rgb), 0.18);
-  color: var(--indigo-soft);
+  background: var(--wash-fill);
+  color: var(--text-secondary);
 }
 
 /* 81 号票:全景任务徽章,青色系与全景节点的 sky tone/minimap 配色同族。 */
@@ -403,8 +403,8 @@ function statusClass(task: CanvasTask): string {
   padding: 5px 12px;
   font-size: var(--fs-label);
   cursor: pointer;
-  background: rgba(var(--accent-rgb), 0.25);
-  color: var(--accent-soft);
+  background: var(--wash-fill);
+  color: var(--text-primary);
   font-weight: 600;
 }
 </style>

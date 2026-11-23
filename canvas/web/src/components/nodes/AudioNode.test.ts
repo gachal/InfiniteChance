@@ -66,8 +66,10 @@ describe('AudioNode 旋律保持强度滑杆(80 号票)', () => {
     expect(source.includes('strength: props.data.strength ?? RELYRIC_STRENGTH_DEFAULT')).toBe(true)
   })
 
-  it('滑杆 accent 走工作灯蓝 token(89 号票单色画布:交互 accent 是唯一交互色)', () => {
+  it('滑杆 accent 走主操作白 token(95 号票:工作灯蓝只留给运行态)', () => {
     expect(source.includes('.strength-input')).toBe(true)
-    expect(source.includes('accent-color: var(--accent)')).toBe(true)
+    expect(source.includes('accent-color: var(--primary)')).toBe(true)
+    // 反向钉:卡内不再借工作灯蓝(换色后它只代表「正在干活」)。
+    expect(source.includes('accent-color: var(--accent)')).toBe(false)
   })
 })

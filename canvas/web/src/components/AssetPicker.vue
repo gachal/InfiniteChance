@@ -770,9 +770,9 @@ onMounted(refresh)
 
 /* 多选开关 active 态(85 号票 A):与视图切换按钮同款高亮。 */
 .head-actions button.active {
-  background: rgba(var(--accent-rgb), 0.25);
+  background: var(--wash-active);
   color: inherit;
-  border-color: rgba(var(--accent-rgb), 0.6);
+  border-color: var(--line-action);
 }
 
 /* 多选确认条(85 号票 A):固定列表区之下,计数 + 清空 + 确认。 */
@@ -809,8 +809,8 @@ onMounted(refresh)
 }
 
 .multi-confirm:not(:disabled) {
-  border-color: rgba(var(--accent-rgb), 0.6);
-  background: rgba(var(--accent-rgb), 0.25);
+  border-color: var(--line-action);
+  background: var(--wash-active);
   color: inherit;
 }
 
@@ -845,9 +845,9 @@ onMounted(refresh)
 .scope-filter button.active,
 .kind-filter button.active,
 .view-switch button.active {
-  background: rgba(var(--accent-rgb), 0.25);
+  background: var(--wash-active);
   color: inherit;
-  border-color: rgba(var(--accent-rgb), 0.6);
+  border-color: var(--line-action);
 }
 
 /* 角色视图(51 号票):角色 → 变体两级分组。 */
@@ -933,12 +933,12 @@ onMounted(refresh)
 }
 
 .asset-card:hover {
-  border-color: rgba(var(--accent-rgb), 0.5);
+  border-color: var(--line-action);
 }
 
 .asset-card.selected {
-  border-color: rgba(var(--accent-rgb), 0.8);
-  background: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-action);
+  background: var(--wash-active);
 }
 
 .thumb {
@@ -965,7 +965,7 @@ onMounted(refresh)
 
 .kind-tag {
   font-size: var(--fs-micro);
-  color: var(--accent-soft);
+  color: var(--text-secondary);
 }
 
 .meta .prompt {
@@ -986,8 +986,8 @@ onMounted(refresh)
   display: grid;
   place-items: center;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-size: var(--fs-body);
   font-weight: 700;
 }

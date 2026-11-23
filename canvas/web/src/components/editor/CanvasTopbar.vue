@@ -167,8 +167,11 @@ defineExpose({ cancelRenaming })
   background: rgba(var(--surface-panel-rgb), 0.9);
 }
 
+/* 按钮基形只管形态、不管描边:scoped 编译后 `X button[data-v]` 比
+   `.ghost[data-v]` 多一位元素权重,基形若写 border: none 会恒胜次要按钮的
+   描边(95 号票前「← IP / 助手 / 桌宠开关」的描边就是这么被压没的)。
+   描边归各变体自己声明:.ghost 有 1px line-control,画布名与主操作无。 */
 .topbar button {
-  border: none;
   border-radius: var(--r-md);
   padding: 7px 12px;
   font-size: var(--fs-label);
@@ -181,6 +184,7 @@ defineExpose({ cancelRenaming })
 
 .title {
   background: transparent;
+  border: none;
   color: inherit;
   font-size: var(--fs-title);
   font-weight: 600;
@@ -209,7 +213,7 @@ defineExpose({ cancelRenaming })
 }
 
 .rename-form input:focus {
-  border-color: rgba(var(--accent-rgb), 0.85);
+  border-color: var(--line-selected);
   outline: none;
 }
 
@@ -231,10 +235,10 @@ defineExpose({ cancelRenaming })
   font-size: var(--fs-body);
 }
 
-/* 已保存态用中性蓝灰而不是绿(38 号票评审:绿色与图片节点/在途任务
+/* 已保存态用次级字色而不是绿(38 号票评审:绿色与图片节点/在途任务
    撞色,状态色不该占用类型色)。 */
 .save-state[data-state='saved'] {
-  color: var(--estimate-ink);
+  color: var(--text-secondary);
 }
 
 .save-state[data-state='error'],
@@ -242,7 +246,8 @@ defineExpose({ cancelRenaming })
   color: var(--danger);
 }
 
-/* 在途任务 = 活动态,用交互蓝,不再与图片节点的绿色共用。 */
+/* 在途任务 = 活动态,用工作灯蓝(95 号票起它只在干活时亮),不再与图片
+   节点的绿色共用。 */
 .task-state {
   color: var(--accent);
   font-size: var(--fs-body);
@@ -250,15 +255,18 @@ defineExpose({ cancelRenaming })
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
+  border: none;
   font-weight: 700;
 }
 
 .primary:hover {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
+/* 次要按钮(95 号票):同底 + line-control 描边的 8px 圆角方块,hover 升
+   line-action。「← IP 名」「助手」「收起桌宠」与改名「取消」都是它。 */
 .ghost {
   background: transparent;
   border: 1px solid var(--line-control);

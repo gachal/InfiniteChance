@@ -448,7 +448,7 @@ function onGenerateEntrance(): void {
   font-size: 40px;
   font-weight: 700;
   color: rgba(var(--text-muted-rgb), 0.55);
-  background: linear-gradient(135deg, var(--wash-soft), rgba(var(--accent-rgb), 0.06));
+  background: linear-gradient(135deg, var(--wash-soft), var(--wash-subtle));
 }
 
 .name {
@@ -541,11 +541,11 @@ function onGenerateEntrance(): void {
   white-space: nowrap;
 }
 
-/* 选中 tab 归工作灯蓝:选中 = 可交互态,单色词汇表统一语义。 */
+/* 选中 tab 归白系(95 号票:选中 = 白,工作灯蓝只留给运行态)。 */
 .variant-tabs button.on {
-  border-color: rgba(var(--accent-rgb), 0.7);
-  color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.1);
+  border-color: var(--line-action);
+  color: var(--text-primary);
+  background: var(--wash-fill);
 }
 
 .gallery {

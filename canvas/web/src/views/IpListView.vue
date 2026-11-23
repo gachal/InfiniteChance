@@ -494,6 +494,8 @@ async function logout(): Promise<void> {
   padding: 48px 32px;
 }
 
+/* 95 号票:band 的两支角光换白 wash(原 accent / 雾靛);企划紫角光是品牌色,
+   与细噪、hairline 一起照旧。 */
 .masthead {
   display: flex;
   align-items: flex-start;
@@ -504,8 +506,8 @@ async function logout(): Promise<void> {
   border-radius: var(--r-xl);
   overflow: hidden;
   background-image: var(--noise-tile),
-    radial-gradient(66% 130% at 0% 0%, rgba(var(--accent-rgb), 0.09), transparent 72%),
-    radial-gradient(52% 100% at 100% 0%, rgba(var(--indigo-soft-rgb), 0.07), transparent 76%),
+    radial-gradient(66% 130% at 0% 0%, var(--wash-subtle), transparent 72%),
+    radial-gradient(52% 100% at 100% 0%, var(--wash-subtle), transparent 76%),
     radial-gradient(64% 110% at 100% 100%, color-mix(in oklab, var(--ip-violet) 14%, transparent), transparent 78%);
 }
 
@@ -579,14 +581,14 @@ async function logout(): Promise<void> {
 }
 
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
   font-weight: 700;
   padding: 12px 18px;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--primary-hover);
 }
 
 .primary:disabled {
@@ -856,8 +858,8 @@ async function logout(): Promise<void> {
 
 .ip-form input:focus {
   outline: none;
-  border-color: rgba(var(--accent-rgb), 0.85);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+  border-color: var(--line-selected);
+  box-shadow: 0 0 0 3px var(--halo-selected);
 }
 
 .cover-field {

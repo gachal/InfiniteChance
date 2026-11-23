@@ -79,7 +79,8 @@ function setupScene(): void {
   // 内翻球面:几何 x 轴取反,纹理贴内侧,相机在球心向外看。
   const geometry = new THREE.SphereGeometry(500, 64, 48)
   geometry.scale(-1, 1, 1)
-  sphere = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x10151f }))
+  // 球面底色等亮中性灰(95 号票自蓝调去色相):贴图加载前与加载失败时露出的底。
+  sphere = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x151515 }))
   scene.add(sphere)
 
   controls = new OrbitControls(camera, renderer.domElement)
@@ -338,7 +339,8 @@ onBeforeUnmount(() => {
   z-index: var(--z-editor-layer);
   display: flex;
   flex-direction: column;
-  background: #0b0f18;
+  /* 与画布底同 token(95 号票;原是等亮的蓝调硬编码底)。 */
+  background: var(--bg-deep);
   outline: none;
   animation: pano-viewer-in var(--dur) var(--ease);
 }

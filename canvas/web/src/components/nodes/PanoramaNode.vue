@@ -549,8 +549,8 @@ function onCardClick(): void {
   color: var(--text-muted);
 }
 
-/* 无边框协议:填充代描边,wash 交互;付费生成键升工作灯蓝实心——
-   花钱的动作亮灯,89 号票词汇表。 */
+/* 无边框协议:填充代描边,wash 交互;付费生成键是主操作面(白底墨字)
+   ——花钱的动作最亮,95 号票起主操作白接替工作灯蓝。 */
 .action {
   border: none;
   border-radius: var(--r-md);
@@ -587,20 +587,17 @@ function onCardClick(): void {
 }
 
 .action.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 
+/* 字色钉回墨色:上方 .action:hover 权重更高,悬停时会把字提为主文字白。 */
 .action.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--primary-hover);
+  color: var(--primary-ink);
 }
 
-.action.primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-
-/* 无边框协议:填充代描边,焦点走全局 focus-visible accent 轮廓。 */
+/* 无边框协议:填充代描边,焦点走全局 focus-visible 白色轮廓(95 号票)。 */
 .field {
   width: 100%;
   background: var(--wash-soft);
