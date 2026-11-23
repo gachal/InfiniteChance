@@ -672,7 +672,7 @@ onBeforeUnmount(() => {
 }
 
 .bar .back:hover {
-  border-color: rgba(var(--accent-rgb), 0.7);
+  border-color: var(--line-action);
 }
 
 /* ---- 主体:垂直 cut 列表 ---- */
@@ -984,9 +984,11 @@ onBeforeUnmount(() => {
   color: inherit;
 }
 
+/* cut 的主操作是描边式:白字 + line-action 描边、不实心(95 号票;原工作灯
+   蓝)。悬停仍走上方通用的暮橙描边规则(它权重更高)。 */
 .cut-actions .primary {
-  border-color: rgba(var(--accent-rgb), 0.55);
-  color: var(--accent);
+  border-color: var(--line-action);
+  color: var(--text-primary);
   font-weight: 600;
 }
 

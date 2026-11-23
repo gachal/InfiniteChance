@@ -456,7 +456,7 @@ onBeforeUnmount(() => {
 }
 
 .bar .back:hover {
-  border-color: rgba(var(--accent-rgb), 0.7);
+  border-color: var(--line-action);
 }
 
 /* ---- 主体:页列表(每页内格子垂直流)---- */

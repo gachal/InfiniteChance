@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
 }
 
 .bar .back:hover {
-  border-color: rgba(var(--accent-rgb), 0.7);
+  border-color: var(--line-action);
 }
 
 .bar .ghost:disabled {
@@ -607,7 +607,7 @@ onBeforeUnmount(() => {
 }
 
 .entities li.active {
-  background: rgba(var(--accent-rgb), 0.16);
+  background: var(--wash-active);
   color: var(--text-primary);
 }
 

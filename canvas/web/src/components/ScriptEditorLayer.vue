@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
 }
 
 .bar .back:hover {
-  border-color: rgba(var(--accent-rgb), 0.7);
+  border-color: var(--line-action);
 }
 
 /* ---- 主体:标题 + 大 textarea ---- */
