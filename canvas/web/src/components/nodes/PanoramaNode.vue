@@ -524,9 +524,12 @@ function onCardClick(): void {
   border-radius: var(--r-sm);
 }
 
+/* 参考图加载失败的错误态:失败绯语义描边——DESIGN.md 无边框协议的豁免档
+   (「琥珀/绯红语义提示描边」不在其列)。基形照协议无描边,描边由变体整条
+   自带:只写 border-color 会被基形的 border: none 压成死声明。 */
 .chip.broken {
   color: var(--danger);
-  border-color: rgba(var(--danger-rgb), 0.4);
+  border: 1px solid rgba(var(--danger-rgb), 0.4);
 }
 
 .chip-x {
