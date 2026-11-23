@@ -541,11 +541,12 @@ function onGenerateEntrance(): void {
   white-space: nowrap;
 }
 
-/* 选中 tab 归白系(95 号票:选中 = 白,工作灯蓝只留给运行态)。 */
+/* 选中 tab 归白系(95 号票:选中 = 白,工作灯蓝只留给运行态):底取激活档
+   --wash-active(选中 / 开启态),描边可点击件档,字提亮。 */
 .variant-tabs button.on {
   border-color: var(--line-action);
   color: var(--text-primary);
-  background: var(--wash-fill);
+  background: var(--wash-active);
 }
 
 .gallery {

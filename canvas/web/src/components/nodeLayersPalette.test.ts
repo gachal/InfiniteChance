@@ -122,6 +122,17 @@ describe('编辑层顶栏「返回」钮:悬停描边压过同栏的类型色钮
   })
 })
 
+describe('选中态的底纹取激活档(95 号票裁决 §二:选中 / 开启态用 --wash-active)', () => {
+  it('角色卡变体 tab 选中:底走 --wash-active,描边 --line-action,字主文字色', () => {
+    // 实现时照附表落成了 --wash-fill(常规档);裁决写明选中 / 开启态取激活档,
+    // 且表与裁决冲突以裁决为准(95/97 号票评审修复轮改回)。
+    const rule = cssRule(styleOf('./nodes/CharacterNode.vue'), '.variant-tabs button.on')
+    expect(rule.includes('background: var(--wash-active);')).toBe(true)
+    expect(rule.includes('border-color: var(--line-action);')).toBe(true)
+    expect(rule.includes('color: var(--text-primary);')).toBe(true)
+  })
+})
+
 describe('工作灯蓝只留给运行态(95 号票)', () => {
   const style = styleOf('./nodes/AnalysisNode.vue')
 
