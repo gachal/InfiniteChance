@@ -23,8 +23,8 @@ import {
 
 describe('viewDock 缩放域(96 号票)', () => {
   it('滑杆域 20–200 与缩放上下限 0.2–2 同值(与 <VueFlow> 的 min/max-zoom 一致)', () => {
-    // 期望值出自票面与 CanvasEditorView 现有的 :min-zoom="0.2" :max-zoom="2",
-    // 硬编码断言防静默漂移。
+    // 期望值出自票面(画布缩放上下限 0.2–2),硬编码断言防静默漂移;<VueFlow> 的
+    // min/max-zoom 绑的就是这两个常量(接线钉在 CanvasEditorView.wiring.test.ts)。
     expect([ZOOM_SLIDER_MIN, ZOOM_SLIDER_MAX]).toEqual([20, 200])
     expect([ZOOM_MIN, ZOOM_MAX]).toEqual([0.2, 2])
   })

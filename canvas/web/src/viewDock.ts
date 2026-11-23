@@ -37,9 +37,9 @@ export const CANVAS_FLOAT_GAP = 12
 export const ZOOM_SLIDER_MIN = 20
 export const ZOOM_SLIDER_MAX = 200
 
-/** 画布缩放上下限 = 滑杆域 ÷ 100。与 <VueFlow> 的 :min-zoom="0.2"
- * :max-zoom="2" 同值:滑杆两端必须够得着画布自己的边界,任何一头放宽
- * 都要连另一头一起改。 */
+/** 画布缩放上下限 = 滑杆域 ÷ 100。<VueFlow> 的 :min-zoom / :max-zoom 直接绑
+ * 这两个常量(96 号票起不写字面量):滑杆两端与画布自己的边界同源,改滑杆域
+ * 就是同时改了两头,不需要再去视图里对账。 */
 export const ZOOM_MIN = ZOOM_SLIDER_MIN / 100
 export const ZOOM_MAX = ZOOM_SLIDER_MAX / 100
 

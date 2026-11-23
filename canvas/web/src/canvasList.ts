@@ -16,9 +16,10 @@ import type { CanvasNodeData, CanvasNodeType } from './graph'
 import { videoFirstFrameURL } from './thumbnail'
 
 /** 列表派生的最小输入形状:只读 id / type / data 三个语义字段,position 等
- * 运行时装饰不读。type 取归一后的类型(视图读图时已过 normalizeNodeType);
- * vue-flow 节点的 type 在类型层是 string,接线处需要一次断言 —— 与视图里
- * 通行的 `node.data as XxxNodeData` 同款信任级别。 */
+ * 运行时装饰不读。type 是归一后的类型:视图里 flowNodes 的 type 在类型层仍是
+ * string(normalizeNodes 带类型的结果只喂给 setNodes、不留存),接线处经
+ * normalizeNodeType 现场归一成 CanvasNodeType、不做断言 —— 与小地图配色 /
+ * isGroupNode 同款读法。 */
 export interface CanvasListNode {
   id: string
   type: CanvasNodeType
