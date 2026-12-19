@@ -2,6 +2,7 @@ package agentapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +57,7 @@ func TestRawForwardSurfacesTransportFailureWithoutRetrying(t *testing.T) {
 	srv.Close() // 立刻关掉:下面的请求是连接失败,透传只报一次 502,不重试。
 	_, err := p.forward(context.Background(), "sk-caller", http.MethodGet, "videos/tasks/vt_x", "", nil, "")
 	var e *apierr.Error
-	if !errorAs(err, &e) || e.Status != http.StatusBadGateway || e.Code != "gateway_unreachable" {
+	if !errors.As(err, &e) || e.Status != http.StatusBadGateway || e.Code != "gateway_unreachable" {
 		t.Fatalf("err = %v, want 502 gateway_unreachable", err)
 	}
 }

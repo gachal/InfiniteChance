@@ -165,7 +165,7 @@ func TestAppendNodeHonoursExplicitPositionAndRejectsMissingCanvas(t *testing.T) 
 
 	_, err = AppendNode(context.Background(), s, 999, "image", nil, nil)
 	var e *apierr.Error
-	if !errorAs(err, &e) || e.Status != http.StatusNotFound || e.Code != "not_found" {
+	if !errors.As(err, &e) || e.Status != http.StatusNotFound || e.Code != "not_found" {
 		t.Fatalf("画布不存在: %v, want 404 not_found", err)
 	}
 }
@@ -185,7 +185,7 @@ func TestRemoveNodeAndNodeExists(t *testing.T) {
 	if ok, _ := NodeExists(context.Background(), s, cv.ID, "image-none"); ok {
 		t.Fatal("不存在的节点不应查到")
 	}
-	if _, err := NodeExists(context.Background(), s, 42, id); !errorAs(err, &e) || e.Status != http.StatusNotFound {
+	if _, err := NodeExists(context.Background(), s, 42, id); !errors.As(err, &e) || e.Status != http.StatusNotFound {
 		t.Fatalf("画布不存在: %v, want 404", err)
 	}
 	if err := RemoveNode(context.Background(), s, cv.ID, id); err != nil {
@@ -266,7 +266,7 @@ func TestAppendNodeGivesUpAfterMaxTries(t *testing.T) {
 	s := &alwaysRacingStore{Store: base}
 	_, err := AppendNode(context.Background(), s, cv.ID, "image", nil, nil)
 	var e *apierr.Error
-	if !errorAs(err, &e) || e.Status != http.StatusConflict || e.Code != "version_conflict" {
+	if !errors.As(err, &e) || e.Status != http.StatusConflict || e.Code != "version_conflict" {
 		t.Fatalf("err = %v, want 409 version_conflict", err)
 	}
 	if shape := loadShape(t, base, cv.ID); len(shape.Nodes) != 0 {

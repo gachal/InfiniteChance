@@ -3,6 +3,7 @@ package agentapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -89,7 +90,7 @@ func TestAuthenticateDecisions(t *testing.T) {
 			}
 			_, err := authenticate(ctx, env.store, presented)
 			var e *apierr.Error
-			if !errorAs(err, &e) {
+			if !errors.As(err, &e) {
 				t.Fatalf("err = %v, want *apierr.Error", err)
 			}
 			if e.Status != tc.wantStatus || e.Code != tc.wantCode {
@@ -110,14 +111,6 @@ func TestAuthenticateDecisions(t *testing.T) {
 	if caller.Secret != ok || caller.Key.Name != "agent" || !caller.Key.AgentEnabled {
 		t.Fatalf("Caller = %+v, secret 回传错位", caller.Key)
 	}
-}
-
-func errorAs(err error, target **apierr.Error) bool {
-	e, ok := err.(*apierr.Error)
-	if ok {
-		*target = e
-	}
-	return ok
 }
 
 func TestRequireScopePutsCallerInContextAndRejectsBeforeHandler(t *testing.T) {

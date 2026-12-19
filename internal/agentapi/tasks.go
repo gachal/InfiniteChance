@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,12 +121,33 @@ func imageNodeData(prompt, model string) map[string]any {
 	return map[string]any{"url": "", "note": "", "prompt": prompt, "model": model}
 }
 
-func audioNodeData(source string, extra map[string]any) map[string]any {
-	data := map[string]any{"asset_id": 0, "source": source}
-	for k, v := range extra {
-		data[k] = v
+func panoramaNodeData(in PanoramaInput) map[string]any {
+	return map[string]any{"ref_asset_id": assetIDOfRef(in.ImageRef), "url": "", "model": in.Model}
+}
+
+// musicNodeData 把创作意图物化进节点(与 composer 提交时同款):source 标
+// 记四种创作态之一,歌词 / 参考音频 / 强度随入参携带。
+func musicNodeData(in MusicInput) map[string]any {
+	source := musicSource(in)
+	data := map[string]any{"asset_id": 0, "source": source, "prompt": in.Prompt, "model": in.Model}
+	if in.Lyrics != "" {
+		data["lyrics"] = in.Lyrics
+	}
+	if in.AudioRef != "" {
+		data["ref_asset_id"] = assetIDOfRef(in.AudioRef)
+	}
+	if in.CoverStrength != nil {
+		data["strength"] = *in.CoverStrength
 	}
 	return data
+}
+
+func sfxNodeData(in SfxInput) map[string]any {
+	return map[string]any{"asset_id": 0, "source": "sfx", "prompt": in.Text, "model": in.Model, "seconds": in.Seconds}
+}
+
+func ttsNodeData(in SpeechInput) map[string]any {
+	return map[string]any{"asset_id": 0, "source": "tts", "text": in.Text, "model": in.Model}
 }
 
 // styledPrompt 按 inject_ip_style 决定要不要在 prompt 前加 IP 的画面风格段
@@ -212,11 +234,22 @@ func (s *Service) submit(ctx context.Context, caller Caller, in canvastask.Submi
 	return s.waitTask(ctx, task, wait)
 }
 
-// abandon 撤销一个刚落行却没能落到画布上的任务:行刚建、worker 多半还没
-// 认领;万一认领了,取消走调用方 key(网关按 key 校验归属),预扣原路退回。
+// abandon 撤销一个刚落行却没能落到画布上的任务 —— 别在队列里留一个没有
+// 节点的任务。行刚建、worker 多半还没认领,直接关成 canceled;万一已被认领
+// (同步生图的上游调用可能已在途,那一次费用退不回来),worker 的收尾会输掉
+// 状态守卫、结果作废;视频任务若已挂上远端句柄,先经调用方 key 取消网关
+// 任务释放预扣(网关按 key 校验归属)。走存储层而不是 CancelTask:JWT 面
+// 只对视频开放取消(同步生图没有可撤销的提交),而补偿要的只是收尾。
 func (s *Service) abandon(ctx context.Context, caller Caller, task canvastask.Task) {
-	if s.deps.TasksAPI != nil {
-		_, _ = s.deps.TasksAPI.CancelTask(ctx, s.callerGateway(caller), task)
+	fresh, err := s.deps.Tasks.Get(ctx, task.ID)
+	if err != nil {
+		fresh = task
+	}
+	if fresh.Kind == canvastask.KindVideo && fresh.RemoteTaskID != "" && s.deps.TasksAPI != nil {
+		_, _ = s.deps.TasksAPI.CancelTask(ctx, s.callerGateway(caller), fresh)
+	}
+	if _, err := s.deps.Tasks.Cancel(ctx, task.ID, task.CanvasID); err != nil && !errors.Is(err, canvastask.ErrNotCancelable) {
+		log.Printf("agentapi: abandon task %s after a failed landing: %v", task.ID, err)
 	}
 	s.deps.Payers.Release(task.ID)
 }
@@ -305,12 +338,9 @@ func (s *Service) GeneratePanorama(ctx context.Context, caller Caller, in Panora
 	if err != nil {
 		return TaskView{}, err
 	}
-	refID := assetIDOfRef(in.ImageRef)
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindImage, Prompt: prompt,
 		Model: in.Model, ImageURLs: []string{in.ImageRef}, SceneType: "3d_panorama"},
-		scope, "panorama", func() map[string]any {
-			return map[string]any{"ref_asset_id": refID, "url": "", "model": in.Model}
-		}, in.Position, wait)
+		scope, "panorama", func() map[string]any { return panoramaNodeData(in) }, in.Position, wait)
 }
 
 // GenerateVideo 提交视频任务(文生 / 图生 / 多模态参考)。
@@ -351,23 +381,10 @@ func (s *Service) GenerateMusic(ctx context.Context, caller Caller, in MusicInpu
 	if err != nil {
 		return TaskView{}, err
 	}
-	source := musicSource(in)
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindMusic, Prompt: in.Prompt,
 		Model: in.Model, Instrumental: in.Instrumental, Lyrics: in.Lyrics, AudioRef: in.AudioRef,
 		CoverStrength: in.CoverStrength},
-		scope, "audio", func() map[string]any {
-			extra := map[string]any{"prompt": in.Prompt, "model": in.Model}
-			if source == "song" || source == "relyric" {
-				extra["lyrics"] = in.Lyrics
-			}
-			if in.AudioRef != "" {
-				extra["ref_asset_id"] = assetIDOfRef(in.AudioRef)
-			}
-			if in.CoverStrength != nil {
-				extra["strength"] = *in.CoverStrength
-			}
-			return audioNodeData(source, extra)
-		}, in.Position, wait)
+		scope, "audio", func() map[string]any { return musicNodeData(in) }, in.Position, wait)
 }
 
 // GenerateSfx 提交音效任务。
@@ -379,9 +396,7 @@ func (s *Service) GenerateSfx(ctx context.Context, caller Caller, in SfxInput) (
 	seconds := in.Seconds
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindSfx, Prompt: in.Text,
 		Model: in.Model, Seconds: &seconds},
-		scope, "audio", func() map[string]any {
-			return audioNodeData("sfx", map[string]any{"prompt": in.Text, "model": in.Model, "seconds": in.Seconds})
-		}, in.Position, wait)
+		scope, "audio", func() map[string]any { return sfxNodeData(in) }, in.Position, wait)
 }
 
 // GenerateSpeech 提交台词合成任务。
@@ -392,9 +407,7 @@ func (s *Service) GenerateSpeech(ctx context.Context, caller Caller, in SpeechIn
 	}
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindTts, Prompt: in.Text,
 		Model: in.Model, Tts: &canvastask.TtsInput{VoiceLedgerID: in.VoiceLedgerID, Text: in.Text, Instruction: in.Instruction}},
-		scope, "audio", func() map[string]any {
-			return audioNodeData("tts", map[string]any{"text": in.Text, "model": in.Model})
-		}, in.Position, wait)
+		scope, "audio", func() map[string]any { return ttsNodeData(in) }, in.Position, wait)
 }
 
 // CreateVoice 提交音色创建任务(design / clone)。不落画布:音色节点的台账

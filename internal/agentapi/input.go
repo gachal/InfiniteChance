@@ -194,6 +194,11 @@ type TaskIDInput struct {
 	WaitSeconds *int `json:"wait_seconds,omitempty" jsonschema:"只用于 get_task:最多等多少秒(0–300);缺省 0 = 立即返回当前状态"`
 }
 
+// TaskRefInput 是 cancel_task / retry_task 的入参。
+type TaskRefInput struct {
+	TaskID string `json:"task_id" jsonschema:"任务 id(ct_…)"`
+}
+
 // ListTasksInput 是 list_tasks 的入参。
 type ListTasksInput struct {
 	Status string `json:"status,omitempty" jsonschema:"只看这个状态:queued / running / succeeded / failed / canceled"`

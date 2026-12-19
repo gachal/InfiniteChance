@@ -3,6 +3,7 @@ package agentapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -180,7 +181,7 @@ func newTestEnv(t *testing.T) *testEnv {
 func wantErr(t *testing.T, err error, status int, code string) {
 	t.Helper()
 	var e *apierr.Error
-	if !errorAs(err, &e) {
+	if !errors.As(err, &e) {
 		t.Fatalf("err = %v, want *apierr.Error %d %s", err, status, code)
 	}
 	if e.Status != status || e.Code != code {
