@@ -16,8 +16,8 @@ import (
 
 // Position 是落画布时节点的画布坐标(流程空间,与前端节点 position 同单位)。
 type Position struct {
-	X float64 `json:"x"`
-	Y float64 `json:"y"`
+	X float64 `json:"x" jsonschema:"横坐标(流程空间)"`
+	Y float64 `json:"y" jsonschema:"纵坐标(流程空间)"`
 }
 
 // 落画布的位置与重试旋钮。缺省位置 = 图最右一列再往右 landingGapX,并按
@@ -130,20 +130,15 @@ func (d *graphDoc) defaultPosition() Position {
 }
 
 // newLandingNodeID 铸一个节点 id:形状照前端 `{type}-{毫秒}-{序号}`,序号
-// 位换成随机十六进制(服务端没有前端那个模块级计数器),并与图内既有 id
-// 查重(碰撞概率本就极低,查重只为确定性)。
-func newLandingNodeID(d *graphDoc, nodeType string, now time.Time) string {
-	for i := 0; i < 5; i++ {
-		buf := make([]byte, 3)
-		if _, err := rand.Read(buf); err != nil {
-			break
-		}
-		id := fmt.Sprintf("%s-%d-%s", nodeType, now.UnixMilli(), hex.EncodeToString(buf))
-		if !d.hasNode(id) {
-			return id
-		}
+// 位换成随机十六进制(服务端没有前端那个模块级计数器)。Agent 面先铸 id
+// 再落任务行、后追加节点 —— 任务与节点共用同一个 id,所以这里不查重
+// (查重在追加时做:撞上即失败,调用方撤销任务)。
+func newLandingNodeID(nodeType string, now time.Time) string {
+	buf := make([]byte, 4)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("%s-%d-agent", nodeType, now.UnixNano())
 	}
-	return fmt.Sprintf("%s-%d-agent", nodeType, now.UnixNano())
+	return fmt.Sprintf("%s-%d-%s", nodeType, now.UnixMilli(), hex.EncodeToString(buf))
 }
 
 // mutateGraph 读图 → 改图 → 整文档乐观锁保存;撞 canvas.ErrVersionConflict
@@ -192,24 +187,40 @@ func mutateGraph(ctx context.Context, canvases canvas.Store, canvasID int64,
 
 // AppendNode 把一个节点追加进画布图 —— 服务端对图 JSON 的唯一写入点:只
 // 追加,不读改既有节点与连线。nodeType / data 的形状由调用方按前端约定
-// 给(见 Service 的 landingData);pos 为 nil 时落缺省位置。
+// 给(见 Service 的节点落位);pos 为 nil 时落缺省位置;节点 id 由这里铸。
 func AppendNode(ctx context.Context, canvases canvas.Store, canvasID int64,
 	nodeType string, data map[string]any, pos *Position,
 ) (string, error) {
+	id := newLandingNodeID(nodeType, time.Now())
+	if err := AppendNodeWithID(ctx, canvases, canvasID, id, nodeType, data, pos); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// AppendNodeWithID 是带定 id 的追加:调用方已经把这个 id 落在别处(任务行
+// 的 node_id)时用它,保证任务与节点指向同一个 id。id 已在图里即拒绝,
+// 不覆盖别人的节点。
+func AppendNodeWithID(ctx context.Context, canvases canvas.Store, canvasID int64,
+	nodeID, nodeType string, data map[string]any, pos *Position,
+) error {
+	if nodeID == "" {
+		return apierr.BadRequest("节点 id 不能为空")
+	}
 	if data == nil {
 		data = map[string]any{}
 	}
-	var id string
-	// 重试时 id 与缺省位置按重读后的图重算:mutate 在每个版本上各跑一遍。
-	err := mutateGraph(ctx, canvases, canvasID, func(doc *graphDoc) error {
-		id = newLandingNodeID(doc, nodeType, time.Now())
+	return mutateGraph(ctx, canvases, canvasID, func(doc *graphDoc) error {
+		if doc.hasNode(nodeID) {
+			return apierr.ConflictErr("node_id_conflict", "节点 id 已存在,请重试")
+		}
 		where := Position{}
 		if pos != nil {
 			where = *pos
 		} else {
 			where = doc.defaultPosition()
 		}
-		node := map[string]any{"id": id, "type": nodeType, "position": where, "data": data}
+		node := map[string]any{"id": nodeID, "type": nodeType, "position": where, "data": data}
 		raw, err := json.Marshal(node)
 		if err != nil {
 			return apierr.InternalErr("服务内部错误,请稍后再试")
@@ -217,7 +228,6 @@ func AppendNode(ctx context.Context, canvases canvas.Store, canvasID int64,
 		doc.nodes = append(doc.nodes, raw)
 		return nil
 	})
-	return id, err
 }
 
 // RemoveNode 把一个节点从画布图里摘掉 —— 只用于补偿(节点追加成功而随后

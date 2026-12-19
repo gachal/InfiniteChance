@@ -79,7 +79,7 @@ func TestAppendNodeOnEmptyCanvasLandsAtOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`^image-\d+-[0-9a-f]{6}$`).MatchString(id) {
+	if !regexp.MustCompile(`^image-\d+-[0-9a-f]{8}$`).MatchString(id) {
 		t.Fatalf("节点 id 形状 = %q", id)
 	}
 	shape := loadShape(t, s, cv.ID)
