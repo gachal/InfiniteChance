@@ -190,7 +190,7 @@ func registerTools(s *mcp.Server, svc *Service) {
 		func(ctx context.Context, svc *Service, c Caller, in VideoInput) (any, error) {
 			return svc.GenerateVideo(ctx, c, in)
 		})
-	addTool(s, svc, "generate_music", "音乐生成,四种形态:纯配乐 / 带人声歌曲(lyrics + instrumental=false)/ 翻唱(audio_ref)/ 同曲换词(audio_ref + lyrics + cover_strength)。",
+	addTool(s, svc, "generate_music", "音乐生成,四种形态:纯配乐 / 带人声歌曲(lyrics + instrumental=false)/ 翻唱(audio_ref)/ 同曲换词(audio_ref + lyrics,风格 prompt 可留空;cover_strength 可选)。",
 		func(ctx context.Context, svc *Service, c Caller, in MusicInput) (any, error) {
 			return svc.GenerateMusic(ctx, c, in)
 		})
