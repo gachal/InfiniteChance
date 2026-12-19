@@ -60,6 +60,17 @@ func TransferIP(ctx context.Context, st objectstore.Store, hc *http.Client,
 	})
 }
 
+// TransferAgent archives one canvas-free, IP-free generated artifact
+// (98 号票 Agent 面的自由任务,五分归档):产物按 agent/{taskID} 归档 ——
+// 字节纪律与前两档同一份,只是这类任务没有画布也没有 IP 可挂。
+func TransferAgent(ctx context.Context, st objectstore.Store, hc *http.Client,
+	taskID, kind, url string,
+) (Stored, error) {
+	return transfer(ctx, st, hc, taskID, kind, url, func(contentType string) string {
+		return AgentObjectKey(taskID, kind, contentType)
+	})
+}
+
 // transfer is the shared body of Transfer 与 TransferIP:data: URI 解在
 // 原地、http(s) 下载、octet-stream 按产物种类回退默认类型、写前算哈希
 // (48 号票)、只落列不复用。目录形状由 keyFn 定 —— 两入口薄壳只挑键
@@ -172,6 +183,15 @@ func ObjectKey(canvasID int64, taskID, kind, contentType string) string {
 func IPObjectKey(ipID int64, taskID, kind, contentType string) string {
 	ext := extensionOf(contentType)
 	return fmt.Sprintf("ips/%d/%s/%s%s", ipID, taskID, kind, ext)
+}
+
+// AgentObjectKey builds the archival key for one canvas-free, IP-free
+// generated artifact (98 号票,五分归档):agent/{taskID}/{kind}.{ext} —
+// Agent 面自由任务的产物既不挂画布也不挂 IP,按任务归档;写入照 canvases/、
+// ips/ 先例只落哈希不复用。
+func AgentObjectKey(taskID, kind, contentType string) string {
+	ext := extensionOf(contentType)
+	return fmt.Sprintf("agent/%s/%s%s", taskID, kind, ext)
 }
 
 // mediatype strips parameters, keeping "image/png" from
