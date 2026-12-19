@@ -36,8 +36,9 @@ func (s *Service) textScope(ctx context.Context, in TextScope) (promptgen.Scope,
 }
 
 // callerChat 给调用方造一把提示词类的网关 client:带调用方自己的 key(这
-// 次聊天记在调用方额度上),并把来源标记改写成 agent=<keyID> …,用量审计
-// 里能与界面流量(canvas=<id> gen=prompt)分开看。
+// 次聊天记在调用方额度上),并把来源标记改写成 agent=<keyID> … via=agent,
+// 用量审计里能与界面流量(canvas=<id> gen=prompt)分开看;尾段 via=agent
+// 与任务、原始透传(via=raw)同款,审计筛 via=agent 一网打尽。
 func (s *Service) callerChat(caller Caller) (promptgen.Gateway, error) {
 	if s.deps.GatewayBaseURL == "" {
 		return nil, errGatewayUnconfigured()
@@ -54,10 +55,10 @@ type markedGateway struct {
 
 func agentSource(keyID int64, base string) string {
 	mark := fmt.Sprintf("agent=%d", keyID)
-	if base == "" {
-		return mark
+	if base != "" {
+		mark += " " + base
 	}
-	return mark + " " + base
+	return mark + " via=agent"
 }
 
 func (g *markedGateway) GenerateChat(ctx context.Context, req promptgen.ChatRequest) (promptgen.ChatResult, error) {

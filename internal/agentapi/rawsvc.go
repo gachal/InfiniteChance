@@ -12,14 +12,13 @@ import (
 )
 
 // RawResult 是一次原始透传的原样应答:状态码与应答体都不动 —— 网关的错误
-// 体本身就是 OpenAI error object(code 可直接分支),原样带回最有用。
+// 体本身就是 OpenAI error object(code 可直接分支),原样带回最有用。网关的
+// 4xx / 5xx 也是正常结果(status 如实带回),不算工具错误:agent 自己看
+// body.error。
 type RawResult struct {
 	Status int             `json:"status"`
 	Body   json.RawMessage `json:"body"`
 }
-
-// Failed 报告网关是否以 4xx / 5xx 应答;传输层据此把工具结果标成错误。
-func (r RawResult) Failed() bool { return r.Status >= http.StatusBadRequest }
 
 // RawChatInput 是 raw_chat 的入参:body 原样作为 /v1/chat/completions 的请求体。
 type RawChatInput struct {

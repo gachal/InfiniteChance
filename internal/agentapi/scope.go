@@ -79,7 +79,7 @@ func RequireScope(store apikey.Store) gin.HandlerFunc {
 	}
 }
 
-// CallerFrom returns the caller RequireScope stored in the context.
+// CallerFrom 取出 RequireScope 放进 context 的调用方。
 func CallerFrom(c *gin.Context) (Caller, bool) {
 	v, ok := c.Get(ctxKeyCaller)
 	caller, ok2 := v.(Caller)

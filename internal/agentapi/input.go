@@ -14,11 +14,11 @@ import (
 
 // Common 是生成类工具的公共参数:落画布、风格注入与等待。
 type Common struct {
-	CanvasID      *int64    `json:"canvas_id,omitempty" jsonschema:"把产物落成这张画布的节点(先 list_canvases 挑一个);不传 = 不落画布,产物只进素材库"`
+	CanvasID      *int64    `json:"canvas_id,omitempty" jsonschema:"把产物落成这张画布的节点(先 list_canvases 挑一个);不传 = 不落画布,产物只进素材库。与 ip_id 同给时以 canvas_id 为准(IP 取画布所属)"`
 	NodeID        string    `json:"node_id,omitempty" jsonschema:"绑定到画布里已有的这个节点(须与 canvas_id 同给,用 read_canvas 查节点 id);不传则由服务端新建节点"`
 	Position      *Position `json:"position,omitempty" jsonschema:"新建节点的画布坐标 {x, y};不传落在图最右一列"`
-	InjectIPStyle *bool     `json:"inject_ip_style,omitempty" jsonschema:"true = 在 prompt 前加上所属 IP 的画面风格段(画布任务取画布所属 IP;不落画布时配 ip_id)"`
-	IPID          *int64    `json:"ip_id,omitempty" jsonschema:"不落画布时,风格注入与角色归属按这个 IP 企划(用 list_ip_assets 查 id)"`
+	InjectIPStyle *bool     `json:"inject_ip_style,omitempty" jsonschema:"true = 在 prompt 前加上所属 IP 的画面风格段(画布任务取画布所属 IP;不落画布时配 ip_id)。只对图片 / 全景 / 视频生效,音频任务给了会报错"`
+	IPID          *int64    `json:"ip_id,omitempty" jsonschema:"不落画布时产物归这个 IP 企划(用 list_ip_assets 查 id);图片 / 视频 / 全景同时是风格注入的 IP"`
 	WaitSeconds   *int      `json:"wait_seconds,omitempty" jsonschema:"最多等多少秒让任务跑到终态(0–300);缺省 0 = 立即返回 task_id,之后用 get_task 等待。MCP 客户端有超时,建议不超过 60"`
 }
 
@@ -58,16 +58,17 @@ type VideoInput struct {
 	Common
 }
 
-// MusicInput 覆盖配乐 / 歌曲 / 翻唱 / 同曲换词四种形态:instrumental=true
-// 是配乐;false + lyrics 是歌曲;再给 audio_ref 是翻唱;同时给 lyrics 与
-// cover_strength 是同曲换词。
+// MusicInput 覆盖配乐 / 歌曲 / 翻唱 / 同曲换词四种形态,由字段判别(与提交
+// 裁决同一口径):audio_ref + lyrics 是同曲换词(此时 prompt 可留空);只给
+// audio_ref 是翻唱;lyrics + instrumental=false 是歌曲;其余是配乐。
+// cover_strength 是同曲换词的旋钮,不参与判别。
 type MusicInput struct {
-	Prompt        string   `json:"prompt,omitempty" jsonschema:"音乐描述(至多 2000 字)"`
+	Prompt        string   `json:"prompt,omitempty" jsonschema:"音乐描述(至多 2000 字);除同曲换词(audio_ref + lyrics 都给)外必填"`
 	Model         string   `json:"model" jsonschema:"配乐模型名(取自 list_capabilities 的 music.models)"`
 	Instrumental  *bool    `json:"instrumental,omitempty" jsonschema:"true = 纯音乐(缺省);false = 带人声歌曲"`
 	Lyrics        string   `json:"lyrics,omitempty" jsonschema:"歌词(至多 3500 字);instrumental=true 时不能给"`
 	AudioRef      string   `json:"audio_ref,omitempty" jsonschema:"翻唱 / 同曲换词的参考音频:http(s) 地址或素材的 asset.ref"`
-	CoverStrength *float64 `json:"cover_strength,omitempty" jsonschema:"同曲换词的旋律保持强度 0.3–0.9(越高越贴原曲);只在与 lyrics、audio_ref 同给时生效"`
+	CoverStrength *float64 `json:"cover_strength,omitempty" jsonschema:"同曲换词的旋律保持强度 0–1(越高越贴原曲);只对支持的同曲换词模型生效"`
 	Common
 }
 
@@ -82,7 +83,7 @@ type SfxInput struct {
 // SpeechInput 是台词合成:用一柄已就绪的音色把文字读出来。
 type SpeechInput struct {
 	Text          string `json:"text" jsonschema:"要合成的台词(至多 600 字)"`
-	Model         string `json:"model" jsonschema:"合成模型名(取自 list_capabilities 的 speech.models,须与音色的 target_model 一致)"`
+	Model         string `json:"model,omitempty" jsonschema:"可省略:合成恒用音色登记的目标模型;给了则须与之一致,否则报错"`
 	VoiceLedgerID int64  `json:"voice_ledger_id" jsonschema:"音色台账 id(用 list_voices 查,status 为 OK 的才可用)"`
 	Instruction   string `json:"instruction,omitempty" jsonschema:"可选的演绎指令(至多 500 字)"`
 	Common

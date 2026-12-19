@@ -18,7 +18,7 @@ func TestRawChatForcesNonStreamAndCarriesCallerKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != http.StatusOK || string(got.Body) != `{"id":"chatcmpl-9","choices":[]}` || got.Failed() {
+	if got.Status != http.StatusOK || string(got.Body) != `{"id":"chatcmpl-9","choices":[]}` {
 		t.Fatalf("RawResult = %+v", got)
 	}
 	h := env.gw.recorded()[0]
@@ -115,7 +115,8 @@ func TestRawReturnsGatewayErrorsVerbatim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != http.StatusTooManyRequests || string(got.Body) != body || !got.Failed() {
+	// 网关的 4xx 是正常结果(status 如实带回),不作为错误上抛。
+	if got.Status != http.StatusTooManyRequests || string(got.Body) != body {
 		t.Fatalf("RawResult = %+v", got)
 	}
 }

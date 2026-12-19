@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gachal/InfiniteChance/internal/apierr"
 	"github.com/gachal/InfiniteChance/internal/apikey"
 	"github.com/gachal/InfiniteChance/internal/canvas"
 	"github.com/gachal/InfiniteChance/internal/canvastask"
 	"github.com/gachal/InfiniteChance/internal/character"
+	"github.com/gachal/InfiniteChance/internal/pricing"
+	"github.com/gachal/InfiniteChance/internal/voice"
 )
 
 func idOf(v int64) *int64        { return &v }
@@ -160,7 +163,7 @@ func TestGenerateBindExistingNodeAndRejectUnknown(t *testing.T) {
 	_, err = env.svc.GenerateImage(ctx, env.caller, ImageInput{Prompt: "a cat", Model: "img-model", Common: Common{CanvasID: idOf(9999)}})
 	wantErr(t, err, http.StatusNotFound, "not_found")
 
-	list, err := env.tasks.ListByPayer(ctx, env.caller.Key.ID, 10)
+	list, err := env.tasks.ListByPayer(ctx, env.caller.Key.ID, "", 10)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("被拒的请求不应落任务行:list = %d %v", len(list), err)
 	}
@@ -206,7 +209,7 @@ func TestLandingFailureAbandonsTask(t *testing.T) {
 	_, err := env.svc.GenerateImage(ctx, env.caller, ImageInput{Prompt: "a cat", Model: "img-model", Common: Common{CanvasID: idOf(cv.ID)}})
 	wantErr(t, err, http.StatusInternalServerError, "internal_error")
 
-	list, err := env.tasks.ListByPayer(ctx, env.caller.Key.ID, 10)
+	list, err := env.tasks.ListByPayer(ctx, env.caller.Key.ID, "", 10)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("应恰有一行任务(被撤销的那行):%d %v", len(list), err)
 	}
@@ -350,6 +353,11 @@ func TestCancelRetryAndListTasks(t *testing.T) {
 	if canceled, err := env.svc.ListTasks(ctx, env.caller, "canceled", 10); err != nil || len(canceled) != 1 || canceled[0].ID != video.ID {
 		t.Fatalf("按状态过滤:%+v %v", canceled, err)
 	}
+	// 状态过滤在 limit 之前:被取消的那条比 img 旧,limit=1 仍要取得到它
+	// (先截断再筛会回空)。
+	if canceled, err := env.svc.ListTasks(ctx, env.caller, "canceled", 1); err != nil || len(canceled) != 1 || canceled[0].ID != video.ID {
+		t.Fatalf("按状态过滤应先于 limit:%+v %v", canceled, err)
+	}
 }
 
 // 成套设定图:每个类型一个任务(重复类型只出一张,缺省三视图),产物归 IP
@@ -468,8 +476,11 @@ func TestNodeDataShapes(t *testing.T) {
 	}{
 		{"配乐", MusicInput{Prompt: "p", Model: "m"}, `{"asset_id":0,"model":"m","prompt":"p","source":"music"}`},
 		{"歌曲", MusicInput{Prompt: "p", Model: "m", Instrumental: boolOf(false), Lyrics: "la"}, `{"asset_id":0,"lyrics":"la","model":"m","prompt":"p","source":"song"}`},
-		{"翻唱", MusicInput{Model: "m", Lyrics: "la", AudioRef: "/api/assets/7/content"}, `{"asset_id":0,"lyrics":"la","model":"m","prompt":"","ref_asset_id":7,"source":"cover"}`},
-		{"同曲换词", MusicInput{Model: "m", Lyrics: "la", AudioRef: "https://x/a.mp3", CoverStrength: floatOf(0.6)}, `{"asset_id":0,"lyrics":"la","model":"m","prompt":"","ref_asset_id":0,"source":"relyric","strength":0.6}`},
+		{"翻唱", MusicInput{Model: "m", AudioRef: "/api/assets/7/content"}, `{"asset_id":0,"model":"m","prompt":"","ref_asset_id":7,"source":"cover"}`},
+		// 判据与 canvastask 提交裁决同一份:参考音频 + 歌词即同曲换词,风格
+		// prompt 与 cover_strength 都选填;strength 只是旋钮,不参与判别。
+		{"同曲换词", MusicInput{Model: "m", Lyrics: "la", AudioRef: "https://x/a.mp3"}, `{"asset_id":0,"lyrics":"la","model":"m","prompt":"","ref_asset_id":0,"source":"relyric"}`},
+		{"同曲换词带强度", MusicInput{Prompt: "p", Model: "m", Lyrics: "la", AudioRef: "/api/assets/7/content", CoverStrength: floatOf(0.6)}, `{"asset_id":0,"lyrics":"la","model":"m","prompt":"p","ref_asset_id":7,"source":"relyric","strength":0.6}`},
 	}
 	for _, c := range cases {
 		if raw := mustJSON(t, musicNodeData(c.in)); raw != c.want {
@@ -484,6 +495,76 @@ func TestNodeDataShapes(t *testing.T) {
 	}
 	if raw := mustJSON(t, panoramaNodeData(PanoramaInput{ImageRef: "/api/assets/9/content", Model: "pm"})); raw != `{"model":"pm","ref_asset_id":9,"url":""}` {
 		t.Errorf("panorama node = %s", raw)
+	}
+}
+
+// 音频三类不吃画面风格段:inject_ip_style=true 当场拒(静默忽略会让 agent
+// 以为注入过了),且不落任务行;false 照常放行,走到提交自己的裁决。
+func TestAudioKindsRejectStyleInjection(t *testing.T) {
+	env := newTestEnv(t)
+	seedCatalogs(t, env)
+	ctx := context.Background()
+	kinds := []struct {
+		name string
+		call func(Common) (TaskView, error)
+	}{
+		{"music", func(com Common) (TaskView, error) {
+			return env.svc.GenerateMusic(ctx, env.caller, MusicInput{Prompt: "p", Model: "music-model", Common: com})
+		}},
+		{"sfx", func(com Common) (TaskView, error) {
+			return env.svc.GenerateSfx(ctx, env.caller, SfxInput{Text: "boom", Model: "sfx-model", Seconds: 3, Common: com})
+		}},
+		{"speech", func(com Common) (TaskView, error) {
+			return env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", VoiceLedgerID: 1, Common: com})
+		}},
+	}
+	for _, k := range kinds {
+		_, err := k.call(Common{InjectIPStyle: boolOf(true)})
+		var e *apierr.Error
+		if !errors.As(err, &e) || e.Status != http.StatusBadRequest || !strings.Contains(e.Message, "inject_ip_style") {
+			t.Errorf("%s + inject_ip_style=true: err = %v, want 400 点名 inject_ip_style", k.name, err)
+		}
+		if _, err := k.call(Common{InjectIPStyle: boolOf(false)}); err != nil && strings.Contains(err.Error(), "inject_ip_style") {
+			t.Errorf("%s + inject_ip_style=false 不该被风格检查拦下: %v", k.name, err)
+		}
+	}
+	if list, _ := env.tasks.ListByPayer(ctx, env.caller.Key.ID, "", 10); len(list) != 0 {
+		t.Fatalf("被拒的请求不应落任务行:%d", len(list))
+	}
+}
+
+// 台词合成的 model 只是声明:合成恒用音色登记的目标模型。声明与事实不一致
+// 当场拒(否则 agent 以为换了模型、却按另一个模型计费);省略时任务行写
+// 实际用的那个;音色不存在时交给 Submit 按它的口径报错。
+func TestSpeechModelFollowsVoiceTarget(t *testing.T) {
+	env := newTestEnv(t)
+	seedCatalogs(t, env)
+	ctx := context.Background()
+	if _, err := env.prices.Upsert(ctx, pricing.Price{PublicModel: "speech-model", Unit: pricing.UnitCharacter,
+		Character: &pricing.CharacterPrice{CNYPer10KCharsMicros: 1_000}}); err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := env.voices.Create(ctx, voice.CreateInput{VoiceID: "v1", ChannelID: 3, TargetModel: "speech-model",
+		Name: "旁白", SourceMode: "design", Status: "OK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", Model: "other-model", VoiceLedgerID: ledger.ID})
+	var e *apierr.Error
+	if !errors.As(err, &e) || e.Status != http.StatusBadRequest || !strings.Contains(e.Message, "speech-model") {
+		t.Fatalf("model 与音色目标模型不一致应拒并点名目标模型: %v", err)
+	}
+	got, err := env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", VoiceLedgerID: ledger.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task := storeStatus(t, env, got.ID); task.Model != "speech-model" {
+		t.Fatalf("省略 model 时任务行应写音色的目标模型,得到 %q", task.Model)
+	}
+	_, err = env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", Model: "speech-model", VoiceLedgerID: 9999})
+	if !errors.As(err, &e) || !strings.Contains(e.Message, "音色不存在") {
+		t.Fatalf("音色不存在应照旧由 Submit 报出: %v", err)
 	}
 }
 
@@ -510,7 +591,7 @@ func TestPrepareRejectsBadCommonParams(t *testing.T) {
 	_, err := env.svc.CreateVoice(ctx, env.caller, VoiceForm{Mode: "clone", Name: "n", TargetModel: "t",
 		PreviewText: " fifteen chars at least ", SampleRef: "https://x/sample.mp3"})
 	wantErr(t, err, http.StatusBadRequest, "invalid_request")
-	if list, _ := env.tasks.ListByPayer(ctx, env.caller.Key.ID, 10); len(list) != 0 {
+	if list, _ := env.tasks.ListByPayer(ctx, env.caller.Key.ID, "", 10); len(list) != 0 {
 		t.Fatalf("被拒的请求不应落任务行:%d", len(list))
 	}
 }

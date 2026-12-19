@@ -36,7 +36,7 @@ func TestGeneratePromptCallsTheGatewayAsTheCaller(t *testing.T) {
 	if h.Auth != "Bearer "+env.caller.Secret {
 		t.Fatalf("聊天应带调用方 key: %q", h.Auth)
 	}
-	wantSource := "agent=" + itoa(env.caller.Key.ID) + " canvas=0 gen=prompt"
+	wantSource := "agent=" + itoa(env.caller.Key.ID) + " canvas=0 gen=prompt via=agent"
 	if h.Source != wantSource {
 		t.Fatalf("source = %q, want %q", h.Source, wantSource)
 	}

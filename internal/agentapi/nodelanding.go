@@ -230,24 +230,6 @@ func AppendNodeWithID(ctx context.Context, canvases canvas.Store, canvasID int64
 	})
 }
 
-// RemoveNode 把一个节点从画布图里摘掉 —— 只用于补偿(节点追加成功而随后
-// 的任务落行失败时撤回),不对外当删除接口:它只认 AppendNode 刚放进来的
-// 那个 id,不动别的节点与连线。
-func RemoveNode(ctx context.Context, canvases canvas.Store, canvasID int64, nodeID string) error {
-	return mutateGraph(ctx, canvases, canvasID, func(doc *graphDoc) error {
-		kept := doc.nodes[:0]
-		for _, raw := range doc.nodes {
-			var m graphNodeMeta
-			if json.Unmarshal(raw, &m) == nil && m.ID == nodeID {
-				continue
-			}
-			kept = append(kept, raw)
-		}
-		doc.nodes = kept
-		return nil
-	})
-}
-
 // NodeExists 报告画布图里是否有这个节点(绑定已有节点前的校验)。
 func NodeExists(ctx context.Context, canvases canvas.Store, canvasID int64, nodeID string) (bool, error) {
 	cv, err := canvases.Get(ctx, canvasID)

@@ -69,7 +69,7 @@ type Service struct {
 	pollEvery time.Duration
 }
 
-// NewService wires the core. pollEvery 是等待任务终态的轮询节奏(测试可调)。
+// NewService 装配能力核心;pollEvery 是等待任务终态的轮询节奏(测试可调)。
 func NewService(deps Deps) *Service {
 	return &Service{
 		deps:      deps,

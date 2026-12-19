@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/gachal/InfiniteChance/internal/apierr"
@@ -170,7 +169,7 @@ func TestAppendNodeHonoursExplicitPositionAndRejectsMissingCanvas(t *testing.T) 
 	}
 }
 
-func TestRemoveNodeAndNodeExists(t *testing.T) {
+func TestNodeExists(t *testing.T) {
 	s := newCanvasStore(t)
 	cv := mustCanvas(t, s, `{"nodes":[{"id":"image-keep-0","type":"image","position":{"x":0,"y":0},"data":{}}],"edges":[]}`)
 	id, err := AppendNode(context.Background(), s, cv.ID, "image", map[string]any{}, nil)
@@ -187,16 +186,6 @@ func TestRemoveNodeAndNodeExists(t *testing.T) {
 	}
 	if _, err := NodeExists(context.Background(), s, 42, id); !errors.As(err, &e) || e.Status != http.StatusNotFound {
 		t.Fatalf("画布不存在: %v, want 404", err)
-	}
-	if err := RemoveNode(context.Background(), s, cv.ID, id); err != nil {
-		t.Fatal(err)
-	}
-	shape := loadShape(t, s, cv.ID)
-	if len(shape.Nodes) != 1 || !strings.Contains(string(shape.Nodes[0]), "image-keep-0") {
-		t.Fatalf("补偿删除只摘自己那个节点: %s", shape.Nodes)
-	}
-	if ok, _ := NodeExists(context.Background(), s, cv.ID, id); ok {
-		t.Fatal("删除后不应再查到")
 	}
 }
 

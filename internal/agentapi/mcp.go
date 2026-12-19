@@ -256,7 +256,7 @@ func registerTools(s *mcp.Server, svc *Service) {
 			tasks, err := svc.ListTasks(ctx, c, status, countOr(in.Limit, assetListDefault))
 			return listOf("tasks", tasks), err
 		})
-	addTool(s, svc, "cancel_task", "取消自己的一个进行中视频任务(其余类型与已终态的任务回 409)。",
+	addTool(s, svc, "cancel_task", "取消自己的一个进行中视频任务(其余类型回 409;已到终态的任务原样返回,不报错)。",
 		func(ctx context.Context, svc *Service, c Caller, in TaskRefInput) (any, error) {
 			return svc.CancelTask(ctx, c, in.TaskID)
 		})

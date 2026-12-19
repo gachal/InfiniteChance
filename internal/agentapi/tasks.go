@@ -359,26 +359,56 @@ func (s *Service) GenerateVideo(ctx context.Context, caller Caller, in VideoInpu
 		scope, "video", func() map[string]any { return imageNodeData(prompt, in.Model) }, in.Position, wait)
 }
 
-// musicSource 判别音频节点的 source(与 composer 的四种创作态同口径):
-// audio_ref + cover_strength = 同曲换词;只给 audio_ref = 翻唱;带歌词且非
-// 纯音乐 = 歌曲;其余 = 配乐。
+// musicSource 判别音频节点的 source(与 composer 的四种创作态同口径)。判据
+// 取 canvastask 提交裁决的同一份:参考音频 + 歌词 = 同曲换词(风格 prompt
+// 选填);只给参考音频 = 翻唱;带歌词且开了人声 = 歌曲;其余 = 配乐。
+// cover_strength 是同曲换词在部分模型上的旋钮,不参与判别。
 func musicSource(in MusicInput) string {
+	hasLyrics := strings.TrimSpace(in.Lyrics) != ""
 	switch {
-	case in.AudioRef != "" && in.CoverStrength != nil:
+	case in.AudioRef != "" && hasLyrics:
 		return "relyric"
 	case in.AudioRef != "":
 		return "cover"
-	case in.Lyrics != "" && in.Instrumental != nil && !*in.Instrumental:
+	case hasLyrics && in.Instrumental != nil && !*in.Instrumental:
 		return "song"
 	default:
 		return "music"
 	}
 }
 
+// rejectStyleInjection 拦下音频三类的 inject_ip_style:画面风格段对声音没有
+// 意义,静默忽略会让 agent 以为注入过了。
+func rejectStyleInjection(on *bool) error {
+	if on != nil && *on {
+		return apierr.BadRequest("inject_ip_style 只对图片 / 全景 / 视频生效,音频任务不支持")
+	}
+	return nil
+}
+
+// speechModel 定下台词合成实际使用的 model:恒是音色登记的目标模型
+// (canvastask 落行即如此),入参里的 model 只是调用方的声明 —— 与事实不一致
+// 就当场拒,别让 agent 以为换了模型、却按另一个模型计费。音色本身查不到时
+// 原样放行,交给 Submit 按它的口径报「音色不存在或已被删除」。
+func (s *Service) speechModel(ctx context.Context, in SpeechInput) (string, error) {
+	ledger, err := s.deps.Voices.Get(ctx, in.VoiceLedgerID)
+	if err != nil || ledger.TargetModel == "" {
+		return strings.TrimSpace(in.Model), nil
+	}
+	if model := strings.TrimSpace(in.Model); model != "" && model != ledger.TargetModel {
+		return "", apierr.BadRequest("台词合成用的是音色登记的目标模型 " + ledger.TargetModel +
+			":model 请省略,或与之一致")
+	}
+	return ledger.TargetModel, nil
+}
+
 // GenerateMusic 提交配乐 / 歌曲 / 翻唱 / 同曲换词任务。
 func (s *Service) GenerateMusic(ctx context.Context, caller Caller, in MusicInput) (TaskView, error) {
 	scope, _, wait, err := prepare(in.Common)
 	if err != nil {
+		return TaskView{}, err
+	}
+	if err := rejectStyleInjection(in.InjectIPStyle); err != nil {
 		return TaskView{}, err
 	}
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindMusic, Prompt: in.Prompt,
@@ -393,6 +423,9 @@ func (s *Service) GenerateSfx(ctx context.Context, caller Caller, in SfxInput) (
 	if err != nil {
 		return TaskView{}, err
 	}
+	if err := rejectStyleInjection(in.InjectIPStyle); err != nil {
+		return TaskView{}, err
+	}
 	seconds := in.Seconds
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindSfx, Prompt: in.Text,
 		Model: in.Model, Seconds: &seconds},
@@ -405,6 +438,14 @@ func (s *Service) GenerateSpeech(ctx context.Context, caller Caller, in SpeechIn
 	if err != nil {
 		return TaskView{}, err
 	}
+	if err := rejectStyleInjection(in.InjectIPStyle); err != nil {
+		return TaskView{}, err
+	}
+	model, err := s.speechModel(ctx, in)
+	if err != nil {
+		return TaskView{}, err
+	}
+	in.Model = model // 节点 data 与任务行写同一个事实:实际合成用的模型
 	return s.submit(ctx, caller, canvastask.SubmitInput{Kind: canvastask.KindTts, Prompt: in.Text,
 		Model: in.Model, Tts: &canvastask.TtsInput{VoiceLedgerID: in.VoiceLedgerID, Text: in.Text, Instruction: in.Instruction}},
 		scope, "audio", func() map[string]any { return ttsNodeData(in) }, in.Position, wait)
@@ -506,7 +547,9 @@ func (s *Service) GetTask(ctx context.Context, caller Caller, taskID string, wai
 	return s.waitTask(ctx, task, wait)
 }
 
-// ListTasks 列调用方自己的任务(新到旧),可按状态过滤。
+// ListTasks 列调用方自己的任务(新到旧),可按状态过滤 —— 过滤下推进存储
+// 查询:先按 limit 截断再筛,窗口外的行就永远查不到了(status 合法性由
+// 两个传输层先裁)。
 func (s *Service) ListTasks(ctx context.Context, caller Caller, status string, limit int) ([]TaskView, error) {
 	if limit <= 0 {
 		limit = 50
@@ -514,16 +557,12 @@ func (s *Service) ListTasks(ctx context.Context, caller Caller, status string, l
 	if limit > assetListMax {
 		limit = assetListMax
 	}
-	tasks, err := s.deps.Tasks.ListByPayer(ctx, caller.Key.ID, limit)
+	tasks, err := s.deps.Tasks.ListByPayer(ctx, caller.Key.ID, canvastask.Status(strings.TrimSpace(status)), limit)
 	if err != nil {
 		return nil, failStore("list tasks", err)
 	}
-	status = strings.TrimSpace(status)
 	out := make([]TaskView, 0, len(tasks))
 	for _, t := range tasks {
-		if status != "" && string(t.Status) != status {
-			continue
-		}
 		out = append(out, s.view(ctx, t))
 	}
 	return out, nil
