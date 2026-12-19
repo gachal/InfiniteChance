@@ -9,14 +9,15 @@ GWKEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"  # 网关发放的 API key(�
 TOKEN="eyJhbGciOiJIUzI1NiIs..."                        # 管理员 JWT 会话(管理面/画布面)
 ```
 
-两种鉴权互不混用:
+三种鉴权互不混用:
 
 - **中转面 `/v1`**:`Authorization: Bearer <sk- 开头的 API key>`;
-- **管理面 `/admin` 与画布面**:管理员登录拿到的 `Authorization: Bearer <JWT>`。
+- **管理面 `/admin` 与画布面**:管理员登录拿到的 `Authorization: Bearer <JWT>`;
+- **Agent 面(canvas `/agent/v1` 与 `/mcp`,98 号票)**:同一把 API key,但须开通 agent 作用域,见第六章。
 
-错误形状:中转面统一 OpenAI error object(`401 invalid_api_key`、`429 insufficient_quota`、`404 model_not_found`、`400 model_not_priced`、`502 upstream_error` 等,code 区分原因);管理/画布面统一 `{"error":{"code","message"}}`。
+错误形状:中转面统一 OpenAI error object(`401 invalid_api_key`、`429 insufficient_quota`、`404 model_not_found`、`400 model_not_priced`、`502 upstream_error` 等,code 区分原因);管理/画布面/Agent 面统一 `{"error":{"code","message"}}`。
 
-中转面任意请求可带 `X-InfiniteChance-Source: <标记>` 审计注记(画布侧写 `canvas=<id> task=<ct_…> node=<节点id>`,直连流量可不带)。
+中转面任意请求可带 `X-InfiniteChance-Source: <标记>` 审计注记(画布侧写 `canvas=<id> task=<ct_…> node=<节点id>`,Agent 面的调用另带 `agent=<keyID>` 与 `via=agent` / `via=raw`,直连流量可不带)。
 
 ---
 
@@ -627,7 +628,14 @@ curl -X POST $GATEWAY/admin/keys -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"画布服务","initial_quota_cny":20,"expires_at":null}'
 # → {"key":"sk-AbCdEf...43位","id":1,"name":"画布服务","prefix":"sk-AbCdEfgh",
-#    "quota_cny":20,"status":"active",...}
+#    "quota_cny":20,"status":"active","agent_enabled":false,...}
+
+# Agent 面作用域(98 号票):发放时勾选,或事后开关;存量 key 缺省关闭
+curl -X POST $GATEWAY/admin/keys -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"name":"my-agent","agent_enabled":true}'
+curl -X PUT $GATEWAY/admin/keys/1/agent -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"enabled":false}'
+# → 整行回放(agent_enabled 已更新);请求体不是 {"enabled": true|false} 即 400
 
 # 列表 / 充值 / 吊销(幂等)/ 流水
 curl $GATEWAY/admin/keys -H "Authorization: Bearer $TOKEN"
@@ -978,6 +986,44 @@ curl $CANVAS/pet/config -H "Authorization: Bearer $TOKEN"
 curl -I "$CANVAS/pet/object?key=uploads%2F20261119%2F%E2%80%A6.gif"
 # → 200 Content-Type: image/gif, Cache-Control: private, max-age=3600
 ```
+
+---
+
+## 六、Agent 面(canvas 服务,API key + agent 作用域;98 号票)
+
+把画布的生成能力开放给外部 agent 的入口,与 MCP 端点 `/mcp` 同一套能力。完整的参数表、26 个 MCP 工具与客户端接入写法见 **[agent-api.md](agent-api.md)**,这里只留最短路径。
+
+```bash
+AGENT="sk-…开通了 agent 面的 key…"      # 开通方式见 4.2
+
+# 能力清单(模型名从这里取)
+curl -s "$CANVAS/agent/v1/capabilities" -H "Authorization: Bearer $AGENT"
+
+# 提交生图并等到出图;应答里 asset.url 可直接下载、asset.ref 可回填参考输入
+curl -s -X POST "$CANVAS/agent/v1/tasks" -H "Authorization: Bearer $AGENT" \
+  -H "Content-Type: application/json" -d '{
+    "kind":"image","prompt":"一只戴圆框眼镜的橘猫坐在书堆上,水彩插画",
+    "model":"og-image-2.5","size":"1024x1024","wait_seconds":120
+  }'
+# → {"task_id":"ct_…","kind":"image","status":"succeeded","canvas_id":0,"node_id":"",
+#    "asset":{"id":777,"kind":"image","ref":"/api/assets/777/content","url":"https://…/agent/ct_…/image.png"},…}
+
+# 读 / 等待 / 取消 / 重试 / 列表(只认这把 key 付费的任务)
+curl -s "$CANVAS/agent/v1/tasks/ct_…?wait_seconds=60" -H "Authorization: Bearer $AGENT"
+curl -s -X POST "$CANVAS/agent/v1/tasks/ct_…/cancel" -H "Authorization: Bearer $AGENT"
+curl -s -X POST "$CANVAS/agent/v1/tasks/ct_…/retry" -H "Authorization: Bearer $AGENT"
+curl -s "$CANVAS/agent/v1/tasks?status=failed" -H "Authorization: Bearer $AGENT"
+
+# MCP(Streamable HTTP,无状态):Accept 必须同时带两种类型
+curl -s "$CANVAS/mcp" -H "Authorization: Bearer $AGENT" \
+  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+# → {"result":{"tools":[…26 个…]}}
+```
+
+其余 REST 端点:`GET /agent/v1/canvases`、`GET /agent/v1/canvases/{id}`、`GET /agent/v1/ips`、`GET /agent/v1/voices`、`GET /agent/v1/assets`、`POST /agent/v1/prompt/generate`、`POST /agent/v1/prompt/reverse`、`POST /agent/v1/media/analyze`、`POST /agent/v1/lyrics/translate`。`POST /agent/v1/tasks` 的 `kind` 取 `image` / `panorama` / `video` / `music` / `sfx` / `speech` / `voice` / `character_sheets`,带 `canvas_id` 即把产物落成画布节点。
+
+拒绝码:未带 / 不对 / 已吊销 / 已过期的 key 为 401 `missing_api_key` / `invalid_api_key` / `key_revoked` / `key_expired`(与中转面同码),key 有效但未开通 agent 面为 403 `agent_scope_required`。费用记在这把 key 的额度上。
 
 ---
 

@@ -1,7 +1,7 @@
 # 98 Agent 面:画布生成能力做成 REST + MCP 给外部 agent 调用(2026-12-19 plan-mode grilling 定案)
 
 Type: feat
-Status: approved(2026-12-19 定案,实现于 feat/98-agent-api-mcp;任务图见文末「实现分解」)
+Status: implemented(2026-12-19 定案并当日实现于 feat/98-agent-api-mcp,未并 main、未 push;任务图见「实现分解」,落地偏差与验证见文末「实现注记」)
 
 ## Question
 
@@ -72,3 +72,44 @@ Status: approved(2026-12-19 定案,实现于 feat/98-agent-api-mcp;任务图见�
 - **WP-D 调用方付费与自由任务**(依赖 B):`canvas_tasks.payer_key_id` 双方言加列;`canvastask.Payers`(Bind/Resolve/Release,TTL);`Client.WithKey`;`Worker.gatewayFor(task)`——`PayerKeyID=0` 走原 `w.gateway`,有登记走调用方 key 的克隆,`PayerKeyID≠0` 且无登记(重启后)按失败收尾并带 `remote_task_id`;15 处 `w.gateway.X` 改走它,音乐后台排空先取克隆再释放登记;来源标记三态;`asset.AgentObjectKey`/`TransferAgent`(`agent/{taskID}/{kind}.{ext}`)与 `worker.archive` 第三分支。
 - **WP-F agentapi 包与装配**(依赖 A、B、E、D):`scope.go`(RequireScope + Caller)、`service.go`、`nodelanding.go`、`input.go`(json + jsonschema 同源)、`rest.go`、`mcp.go`(Stateless + JSONResponse,业务错误回 `CallToolResult{IsError: true}`,`Instructions` 写推荐流程)、`raw.go`;`wiring.CanvasStores.APIKeys` + `CanvasRoutes` 末尾挂载;`canvas/server/main.go` 构造 apikey store 并跑 EnsureSchema;`desktop/runtime.go` 传 `keys`。
 - **WP-G 文档与回写**(依赖 F):`docs/agent-api.md`、`docs/api.md`、`README.md`、`CONTEXT.md`、`AGENTS.md`、`.scratch/infinite-chance/map.md`,并把本票 Status 翻 `implemented`、补实现注记。
+
+## 实现注记(2026-12-19)
+
+集成分支 `feat/98-agent-api-mcp`,A → (B ∥ E ∥ C) → D → F → G 全部落地,随后做了一轮双轴 code-review(标准轴两个评审员分 Go 核心层 / Agent 面传输层与文档,规格轴一个评审员对本票逐条核对)并修完发现。与票面不一致处以 [ADR 0009 实现注记](../../../docs/adr/0009-agent-face-rest-and-mcp.md) 为准,摘要:
+
+- 落画布顺序改为「先落任务行、后追加节点,失败则关闭任务」。
+- 付费任务加 2 秒登记宽限(worker 认领抢在登记前面时不判死)。
+- MCP 工具 ctx 桥接到请求 ctx(客户端断开即结束等待);jsonschema 标签首个 token 不能含 `=`。
+- `raw_images` 只包 `generations`;`create_voice` 与 `character_sheets` 不落画布。
+- 界面「重试」对付费任务直接拒绝(403 `agent_paid_task`)。
+- `list_canvases` 不带节点数;`list_assets` 的 `canvas_id=0` 不是筛选项;REST kind 名是 `character_sheets`(票面「对外契约」里的 `character_sheet` 作废)。
+- migrations 留底是两对四个文件(`261219_api_keys_agent_enabled.*`、`261219_canvas_tasks_payer_key_id.*`),不是票面写的一个。
+- `.scratch/infinite-chance/map.md` 自 03 号票起不再维护(Decisions 停在 02),未加 98 号行。
+
+评审轮修掉的真问题:
+
+- **付费任务重试与登记释放的竞态**:行先于旧协程的释放变成 failed,其间 agent 原地重试并重新登记的话,按 taskID 裸删会删掉新登记。登记表加「代」号,worker 用 `ReleaseIf` 只放自己取用的那一代;变异验证的测试钉住。
+- **任务列表的状态过滤发生在 LIMIT 之后**:`?status=failed&limit=20` 只看得到最近 20 条里的失败者。过滤下推进 `ListByPayer(ctx, keyID, status, limit)`(双方言)。
+- **音频节点 `source` 的判据与任务裁决不一致**:改为与 canvastask 提交裁决同一份(`audio_ref` + `lyrics` = 同曲换词)。
+- **`inject_ip_style` 对音乐 / 音效 / 台词被静默忽略**:改为 400(文档承诺的就是「用不到的字段直接 400」)。
+- **提示词四件套的来源标记少了 `via=agent`**:审计按 `via=agent` 筛会漏掉它们;已补。
+- **台词合成的 `model` 被静默忽略**(恒用音色的 `target_model`):改为可省略、给了须一致,否则 400。
+- `CancelTask` 补查路径丢了 404 映射(抽函数时顺手改掉的,当前不可达);删掉无人调用且注释失真的 `RemoveNode` / `RawResult.Failed`;两处英文注释中文化。
+- 「admin-web 开关用例」:admin-web 没有组件测试基建(35 号票裁掉 happy-dom),把乐观更新 / 失败回滚 / 忙时忽略抽成不依赖组件的 `useAgentToggle`,补三条单测。
+
+验证:
+
+- `go test ./...` 全包通过(含连 3307 的 MySQL 集成测试);`go vet` 仅剩 desktop 的 Wails 链接告警(存量)。前端 `pnpm -r lint` / `test` / `build` 全绿(canvas-web 1072、packages/api 76、admin-web 3;两个 SPA 的 `vue-tsc` 通过)。
+- 端到端(宿主机直跑新二进制 + compose 的 MySQL/Redis,真实渠道):
+  - REST:文生图 61s 成功 → COS `canvases/41/…/image.png`,节点落画布 41;自由任务 → `agent/ct_…/image.png`;图生图(素材引用)成功;歌词翻译回文本。
+  - 计费:全部记在调用方 key(生图 −0.036;视频预扣 −0.1296、取消后 +0.1296 退回;歌词翻译按 token 预扣结算);来源标记带 `via=agent`。
+  - 重启:在途任务 `requeued 1 orphaned task` → 失败并带 `remote_task_id` → Agent 面取消退款。
+  - MCP:裸 JSON-RPC(initialize / tools/list 26 个 / isError 形状 / 无鉴权 401 / Accept 不对 400)+ 官方 Go SDK 客户端(协议 2026-07-28)连通并调通工具。
+  - 浏览器:画布 41 里落位节点显示产物(前端对账);管理台 key 页「Agent 面」列与开关双向(关 → REST / MCP 403 `agent_scope_required` 而 `/v1` 仍 200)。
+  - 评审修复后用重建的二进制又跑了一轮冒烟:`?status=failed&limit=1` 取到较早的失败任务(过滤先于 limit);MCP `initialize` + `tools/list` 26 个、`generate_speech` 的必填只有 `text` 与 `voice_ledger_id`;音乐任务带 `inject_ip_style` → 400 点名;提示词生成的用量来源 `agent=6 canvas=0 gen=prompt via=agent`;画布界面的重试打在 agent 付费的失败任务上 → 403 `agent_paid_task`,Agent 面重试 → 200 回队。
+
+遗留(部署欠账):
+
+- Docker 栈的 canvas(:8081)/ admin-web(:8090)/ canvas-web(:8091)容器仍是旧镜像,要重建后 Agent 面才在部署环境出现;桌面版要 `make desktop` 重出包。
+- 存量 key 缺省关闭 agent 面,要在管理台逐把开通。
+- 未并 main、未 push,等指令。

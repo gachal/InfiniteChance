@@ -41,7 +41,7 @@
 - 生成提示词与视频反推提示词:同步聊天调用、按 token 计费;管理端维护的技能,原提示词模板(含 `{topic}` 占位符)增删改即时生效,无缓存无同步。
 - 素材库:任务成功即把产物转存自有存储(S3 兼容接口 `objectstore`,MVP 落地本地卷,不依赖厂商临时 URL);跨画布复用走内容寻址 `/assets/{id}/content`,素材按 IP 归属(产物经画布传导、上传挂 IP、0 = 全局),素材面板默认「本 IP + 全局」可切全部,与管理端素材页共用同一列表 API。
 
-**管理后台(admin-web)**:仪表盘(双服务健康)、渠道(含一键连通测试)、API Keys(创建/吊销/额度充值)、用量审计、技能(提示词模板)、素材库。模型价格暂走 admin API(`/admin/pricing`),尚无页面。
+**管理后台(admin-web)**:仪表盘(双服务健康)、渠道(含一键连通测试)、API Keys(创建/吊销/额度充值/Agent 面开关)、用量审计、技能(提示词模板)、素材库。模型价格暂走 admin API(`/admin/pricing`),尚无页面。
 
 ## API 面
 
@@ -54,6 +54,8 @@
 | canvas `/ips` | JWT 会话 | IP 企划 CRUD:列表带画布数(按最近更新排序),删除名下有画布/素材时 409 `ip_not_empty`,不级联 |
 | canvas 目录端点 | JWT 会话 | `/image-models`、`/video-models`、`/prompt-templates`(仅启用)、`/prompt-models`(token 轨) |
 | canvas `/assets` | 列表/删除需 JWT;`/:id/content` 公开 | 素材库;content 不挂鉴权是刻意的——`<img>/<video>` 元素带不了 Authorization 头,产物即厂商公开交付的媒体 |
+| canvas `/agent/v1/*` | API key + agent 作用域(Bearer `sk-…`) | **Agent 面**(98 号票):把画布生成能力开放给外部 agent 的 REST 入口,与 `/mcp` 同一套能力;费用记在调用方 key 上;详见 [docs/agent-api.md](docs/agent-api.md) |
+| canvas `/mcp` | 同上 | Agent 面的 MCP 端点(Streamable HTTP,无状态,26 个工具),接 Claude Code / Cursor 等 MCP 客户端 |
 
 部署态反代:admin-web 的 `/api` → gateway、`/canvas-api` → canvas;canvas-web 的 `/api` → canvas;dev 代理同形。
 
@@ -90,7 +92,7 @@ docker compose up -d --build
 1. 创建唯一管理员账号(密码仅以 bcrypt 哈希入库);
 2. 录入首个厂商渠道(OpenAI 兼容 BaseURL + 密钥 + 可选模型映射,可跳过)。
 
-之后到「API Keys」创建一把**服务级 key**(画布服务调网关扣费生成所用的凭据)填入 `.env` 的 `CANVAS_SERVICE_KEY`,再 `docker compose up -d canvas`(env 改动需重建容器,光 restart 不生效)——画布的 AI 动作即可用。没配这把 key 时画布生成以 `gateway_unconfigured` 拒绝;key 没额度时节点上报 `insufficient_quota`(管理台 topup 充值)。key 必须是画布所指向的同一套网关签发的;不走界面也可 curl 发放(登录拿 JWT 后 `POST /admin/keys`,示例见 [docs/api.md](docs/api.md) 4.2)。
+之后到「API Keys」创建一把**服务级 key**(画布服务调网关扣费生成所用的凭据)填入 `.env` 的 `CANVAS_SERVICE_KEY`,再 `docker compose up -d canvas`(env 改动需重建容器,光 restart 不生效)——画布的 AI 动作即可用(同一把服务级 key 也是 Agent 面生成任务的前提)。没配这把 key 时画布生成以 `gateway_unconfigured` 拒绝;key 没额度时节点上报 `insufficient_quota`(管理台 topup 充值)。key 必须是画布所指向的同一套网关签发的;不走界面也可 curl 发放(登录拿 JWT 后 `POST /admin/keys`,示例见 [docs/api.md](docs/api.md) 4.2)。
 
 公网/长期部署:`openssl rand -hex 32` 生成 `JWT_SECRET` 填入 `.env`,并把 `JWT_SECRET_REQUIRED=true`(密钥缺失时服务拒绝启动)。全部可配项与注释见 [.env.example](.env.example)。
 
@@ -98,7 +100,7 @@ docker compose up -d --build
 
 ## 桌面版
 
-`desktop/` 把同样的两个服务装进一个原生应用(Wails v3 beta):**单进程、单 SQLite 文件——不需要 Docker、MySQL、Redis**(Redis 本就只承担健康检查 ping)。画布是主窗口,管理台是按需打开的配置窗口(应用菜单,首启自动带开)。网关继续在 `127.0.0.1:8080` 提供 OpenAI 兼容 `/v1` 供外部 SDK 指向;端口经 `config.json` 的 `gateway_port`/`canvas_port` 修改,端口被占时启动明确报错而不是悄悄换口。
+`desktop/` 把同样的两个服务装进一个原生应用(Wails v3 beta):**单进程、单 SQLite 文件——不需要 Docker、MySQL、Redis**(Redis 本就只承担健康检查 ping)。Agent 面同样可用:画布端口上的 `/agent/v1` 与 `/mcp`,本机 agent 用一把开通了 agent 面的 key 直连。画布是主窗口,管理台是按需打开的配置窗口(应用菜单,首启自动带开)。网关继续在 `127.0.0.1:8080` 提供 OpenAI 兼容 `/v1` 供外部 SDK 指向;端口经 `config.json` 的 `gateway_port`/`canvas_port` 修改,端口被占时启动明确报错而不是悄悄换口。
 
 ```bash
 make desktop                                # 构建两个 SPA 并内嵌 → desktop/build/bin/InfiniteChance

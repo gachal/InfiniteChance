@@ -37,3 +37,28 @@
 - 服务重启会让在途的 agent 异步任务失败并带 `remote_task_id`;agent 用同一把 key 走网关查询或取消即可结算,然后重试。
 - 画布图多了一个服务端写入点。整文档乐观锁保证旧标签页不会悄悄覆盖;但用户若在冲突横幅点「以我的版本覆盖」,agent 追加的节点会丢——与今天多窗口编辑的行为一致。
 - 文档义务:`docs/agent-api.md` 为两种调用方式的唯一叙述源;`CONTEXT.md` 新词条「Agent 面」「agent 作用域」「调用方付费」「agent 任务」;`AGENTS.md` 硬性约束 5、7 同步。
+
+## 实现注记(2026-12-19,`feat/98-agent-api-mcp`)
+
+落地时与票面不一致或票面没写到的几处,以本节为准:
+
+- **落画布的顺序是「先落任务行、后追加节点」**(票面写的是先追加节点、落任务失败再补偿删节点)。节点 id 在落行前铸好,任务行的 `node_id` 与稍后追加的节点是同一个,图里不会出现「有节点没任务」的空壳;追加失败则把刚落的任务关成 canceled(`abandon`——视频任务已挂远端句柄时先经调用方 key 取消,释放预扣)。
+- **付费任务有 2 秒登记宽限**:`Payers.Bind` 发生在任务行落库之后,worker 的认领可能抢在登记前面。`gatewayFor` 对落行不满 2 秒的任务等登记;落行已久的任务(重启后的孤儿)不等,当场按「调用方 key 不可用」失败。重启中断实测复现:日志 `requeued 1 orphaned task`,任务失败并带 `remote_task_id`,随后经 Agent 面取消退款。
+- **MCP 工具的 ctx 桥接到 HTTP 请求 ctx**:SDK 的 `PropagateRequestCancellation` 只对协议 ≥ 2026-07-28 生效,否则客户端断开后服务端会把 `wait_seconds` 等满;`addTool` 用 `context.AfterFunc` 在请求结束时取消工具 ctx。
+- **jsonschema 标签的首个无空白 token 不能含 `=`**(SDK `AddTool` 启动即 panic):入参描述一律以不含 `=` 的中文短句起头。
+- **`raw_images` 只包 `generations`**:`edits` 是 multipart 端点,不在透传里;带参考图走 `generate_image`。
+- **`create_voice` 与 `character_sheets` 都不落画布**:音色节点的台账绑定在前端,设定图产物归 IP 库。
+- **界面「重试」对付费任务直接拒绝**(403 `agent_paid_task`):JWT 面手里没有调用方明文 key,回队只会以「调用方 key 不可用」再失败一次。`Handlers.RetryTask` 以「付费任务的凭据已登记」为回队前提(Agent 面先登记再调)。界面「取消」不受影响:轮询循环发现本地行已终态,会用调用方 key 补取消远端任务并退款(既有兜底)。
+- **`list_canvases` 不带节点数**(列表是轻查询,不加载图 JSON);`list_assets` 的 `canvas_id=0` 不是筛选项。
+- REST 的 kind 名是 `character_sheets`(与 MCP 工具同名);票面「对外契约」里的 `character_sheet` 作废。
+- 自由任务的来源标记同时带 `agent=<keyID> task=<ct_…>` 与 `via=agent`——前者定归属,后者让审计筛 `via=agent` 一网打尽画布与自由两种 agent 任务。提示词四件套与原始透传同此纪律:`agent=<keyID> … via=agent` / `agent=<keyID> via=raw`。
+
+### 评审轮(双轴 code-review)后的修订
+
+- **登记表带「代」号,worker 按代号释放**:行先于旧协程的释放变成 failed,agent 恰在这中间原地重试并重新登记的话,按 taskID 裸删会把新登记删掉,重试的任务随即以「调用方 key 不可用」再失败一轮。现在每次 `Bind` 取一个进程内单调的代号,`gatewayFor` 把取用的代号带回,`Run` 用 `ReleaseIf(taskID, gen)` 只释放那一代;凭据不可用的路径反过来「先释放再落失败」(行还是 running,不可能有别的代登记在途)。有变异验证的测试钉住(`TestWorkerLateReleaseKeepsRetriedBinding`)。
+- **任务列表的状态过滤下推进存储查询**(`ListByPayer(ctx, keyID, status, limit)`):原先先按 limit 截断再在内存里筛,`?status=failed&limit=20` 只能看到最近 20 条里的失败者。
+- **音频三类拒绝 `inject_ip_style=true`**(400):画面风格段对声音没有意义,静默忽略会让 agent 以为注入过了;`ip_id` 仍有意义(产物归该 IP 企划)。
+- **音频节点 `source` 的判据取 canvastask 提交裁决的同一份**:`audio_ref` + `lyrics` = 同曲换词,只有 `audio_ref` = 翻唱;`cover_strength` 是旋钮,不参与判别(实现初期曾以它判别,与任务形状错位)。
+- **台词合成的 `model` 只是声明**:合成恒用音色登记的 `target_model`;声明不一致当场 400(否则 agent 以为换了模型、却按另一个模型计费),省略时任务行与节点写实际用的那个。
+- **`raw_chat` 是「不改写」的唯一例外**(票面已裁定强制非流式):注入 `stream=false`、拒绝 `stream=true`;代价是 body 经 `map[string]any` 往返,大于 2^53 的整数会失真(实际聊天请求体不出现)。
+- **migrations 留底是两对四个文件**,不是票面写的一个:WP-A 的 `261219_api_keys_agent_enabled.*` 与 WP-D 的 `261219_canvas_tasks_payer_key_id.*`(一次 schema 变更一对,82 号票纪律)。
