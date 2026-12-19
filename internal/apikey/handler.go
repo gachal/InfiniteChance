@@ -32,35 +32,41 @@ type Handlers struct {
 //	POST /admin/keys                — create; full key value returned once
 //	POST /admin/keys/:id/revoke     — idempotent revocation
 //	POST /admin/keys/:id/topup      — manual quota credit
+//	PUT  /admin/keys/:id/agent      — flip the Agent 面 scope switch(98 号票)
 //	GET  /admin/keys/:id/quota-log  — ledger, newest first
 func RegisterAdminRoutes(group *gin.RouterGroup, h *Handlers) {
 	group.GET("/keys", h.List)
 	group.POST("/keys", h.Create)
 	group.POST("/keys/:id/revoke", h.Revoke)
 	group.POST("/keys/:id/topup", h.TopUp)
+	group.PUT("/keys/:id/agent", h.SetAgentEnabled)
 	group.GET("/keys/:id/quota-log", h.QuotaLog)
 }
 
 // keyJSON is the wire form of a key. The secret never appears here — only
 // the prefix — and quota crosses the wire as human CNY.
 type keyJSON struct {
-	ID        int64      `json:"id"`
-	Name      string     `json:"name"`
-	Prefix    string     `json:"prefix"`
-	QuotaCNY  float64    `json:"quota_cny"`
-	Status    string     `json:"status"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	RevokedAt *time.Time `json:"revoked_at"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Prefix   string  `json:"prefix"`
+	QuotaCNY float64 `json:"quota_cny"`
+	Status   string  `json:"status"`
+	// AgentEnabled 是 Agent 面作用域开关的回显(98 号票):true = 这把 key
+	// 另可进入画布服务的 /agent/v1 与 /mcp。
+	AgentEnabled bool       `json:"agent_enabled"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 func toKeyJSON(k Key, now time.Time) keyJSON {
 	return keyJSON{
 		ID: k.ID, Name: k.Name, Prefix: k.Prefix,
-		QuotaCNY:  MicrosToCNY(k.QuotaMicros),
-		Status:    k.Status(now),
-		ExpiresAt: k.ExpiresAt, RevokedAt: k.RevokedAt,
+		QuotaCNY:     MicrosToCNY(k.QuotaMicros),
+		Status:       k.Status(now),
+		AgentEnabled: k.AgentEnabled,
+		ExpiresAt:    k.ExpiresAt, RevokedAt: k.RevokedAt,
 		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt,
 	}
 }
@@ -79,6 +85,8 @@ type createKeyInput struct {
 	Name            string     `json:"name"`
 	ExpiresAt       *time.Time `json:"expires_at"`
 	InitialQuotaCNY *float64   `json:"initial_quota_cny"`
+	// AgentEnabled 可选:缺省 false(不给 = 只能走 /v1)。
+	AgentEnabled *bool `json:"agent_enabled"`
 }
 
 func (h *Handlers) Create(c *gin.Context) {
@@ -119,11 +127,12 @@ func (h *Handlers) Create(c *gin.Context) {
 		return
 	}
 	created, err := h.Store.Create(c.Request.Context(), Key{
-		Name:        name,
-		Prefix:      PrefixOf(full),
-		KeyHash:     Hash(full),
-		QuotaMicros: initialMicros,
-		ExpiresAt:   raw.ExpiresAt,
+		Name:         name,
+		Prefix:       PrefixOf(full),
+		KeyHash:      Hash(full),
+		QuotaMicros:  initialMicros,
+		AgentEnabled: raw.AgentEnabled != nil && *raw.AgentEnabled,
+		ExpiresAt:    raw.ExpiresAt,
 	})
 	if err != nil {
 		h.failInternal(c, err)
@@ -205,6 +214,30 @@ func (h *Handlers) storeError(c *gin.Context, err error) bool {
 		h.failInternal(c, err)
 	}
 	return true
+}
+
+type setAgentInput struct {
+	Enabled *bool `json:"enabled"`
+}
+
+// SetAgentEnabled flips the key's Agent 面作用域开关(98 号票)。已吊销/
+// 已过期的 key 照常可改:开关只是许可,能不能用仍由 RequireScope 按
+// Status 裁决,这里不重复拦。
+func (h *Handlers) SetAgentEnabled(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var raw setAgentInput
+	if err := c.ShouldBindJSON(&raw); err != nil || raw.Enabled == nil {
+		apierr.InvalidRequest(c, "请求体必须是 {\"enabled\": true|false} JSON")
+		return
+	}
+	k, err := h.Store.SetAgentEnabled(c.Request.Context(), id, *raw.Enabled)
+	if h.storeError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, toKeyJSON(k, time.Now()))
 }
 
 // amountToMicros validates a human CNY amount and converts it to quota

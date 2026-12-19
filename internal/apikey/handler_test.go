@@ -158,6 +158,16 @@ func (f *fakeStore) QuotaLog(_ context.Context, keyID int64, limit int) ([]apike
 	return entries, nil
 }
 
+func (f *fakeStore) SetAgentEnabled(_ context.Context, id int64, enabled bool) (apikey.Key, error) {
+	k, ok := f.keys[id]
+	if !ok {
+		return apikey.Key{}, apikey.ErrKeyNotFound
+	}
+	k.AgentEnabled = enabled
+	f.keys[id] = k
+	return k, nil
+}
+
 var errStoreBroken = errors.New("store broken")
 
 func newKeyServer(store apikey.Store) *gin.Engine {
@@ -202,14 +212,15 @@ func decodeError(t *testing.T, w *httptest.ResponseRecorder) errorBody {
 }
 
 type keyBody struct {
-	ID        int64      `json:"id"`
-	Name      string     `json:"name"`
-	Prefix    string     `json:"prefix"`
-	QuotaCNY  float64    `json:"quota_cny"`
-	Status    string     `json:"status"`
-	Key       string     `json:"key"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	RevokedAt *time.Time `json:"revoked_at"`
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	Prefix       string     `json:"prefix"`
+	QuotaCNY     float64    `json:"quota_cny"`
+	Status       string     `json:"status"`
+	Key          string     `json:"key"`
+	AgentEnabled bool       `json:"agent_enabled"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at"`
 }
 
 // seedKey inserts a key directly, bypassing Generate, so tests control the
@@ -502,5 +513,118 @@ func TestKeyCreateMapsStoreFailureTo500(t *testing.T) {
 	}
 	if got := decodeError(t, w).Error.Code; got != "internal_error" {
 		t.Errorf("code = %q, want internal_error", got)
+	}
+}
+
+// ---- 98 号票:Agent 面作用域开关 ----
+
+func TestCreateKeyAgentEnabledEchoesOnceAndLists(t *testing.T) {
+	store := newFakeStore()
+	r := newKeyServer(store)
+
+	// 缺省不给 = 关闭(存量语义:新建 key 只能走 /v1)。
+	w := doJSON(r, http.MethodPost, "/admin/keys", map[string]any{"name": "plain"})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create plain: %d %s", w.Code, w.Body.String())
+	}
+	var plain keyBody
+	if err := json.Unmarshal(w.Body.Bytes(), &plain); err != nil {
+		t.Fatal(err)
+	}
+	if plain.AgentEnabled {
+		t.Fatalf("缺省创建的 key 不应带 agent 作用域: %s", w.Body.String())
+	}
+
+	w = doJSON(r, http.MethodPost, "/admin/keys", map[string]any{"name": "agent", "agent_enabled": true})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create agent: %d %s", w.Code, w.Body.String())
+	}
+	var agent keyBody
+	if err := json.Unmarshal(w.Body.Bytes(), &agent); err != nil {
+		t.Fatal(err)
+	}
+	if !agent.AgentEnabled || agent.Key == "" {
+		t.Fatalf("创建响应应回显 agent_enabled=true 且这一次带完整 key: %s", w.Body.String())
+	}
+
+	// 列表只回前缀,作用域随行带出。
+	w = doJSON(r, http.MethodGet, "/admin/keys", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list: %d", w.Code)
+	}
+	var list struct {
+		Keys []keyBody `json:"keys"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Keys) != 2 {
+		t.Fatalf("keys = %d, want 2", len(list.Keys))
+	}
+	for _, k := range list.Keys {
+		if k.Key != "" {
+			t.Fatalf("列表不得回显完整 key: %+v", k)
+		}
+	}
+	if !list.Keys[0].AgentEnabled || list.Keys[1].AgentEnabled {
+		t.Fatalf("列表 agent_enabled 回显错位: %+v", list.Keys)
+	}
+}
+
+func TestSetAgentEnabledFlipsAndAnswersMissing(t *testing.T) {
+	store := newFakeStore()
+	r := newKeyServer(store)
+	k := seedKey(t, store, "flip", nil)
+
+	w := doJSON(r, http.MethodPut, fmt.Sprintf("/admin/keys/%d/agent", k.ID), map[string]any{"enabled": true})
+	if w.Code != http.StatusOK {
+		t.Fatalf("enable: %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"agent_enabled":true`) {
+		t.Fatalf("enable 应回显 agent_enabled=true: %s", w.Body.String())
+	}
+	if !store.keys[k.ID].AgentEnabled {
+		t.Fatal("store 未落开关")
+	}
+
+	w = doJSON(r, http.MethodPut, fmt.Sprintf("/admin/keys/%d/agent", k.ID), map[string]any{"enabled": false})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"agent_enabled":false`) {
+		t.Fatalf("disable: %d %s", w.Code, w.Body.String())
+	}
+
+	// 已吊销的 key 照常可改:开关只是许可,能不能用由鉴权按 Status 裁决。
+	revoked := seedKey(t, store, "dead", func(k *apikey.Key) {
+		at := time.Now()
+		k.RevokedAt = &at
+	})
+	w = doJSON(r, http.MethodPut, fmt.Sprintf("/admin/keys/%d/agent", revoked.ID), map[string]any{"enabled": true})
+	if w.Code != http.StatusOK {
+		t.Fatalf("enable revoked: %d %s", w.Code, w.Body.String())
+	}
+
+	w = doJSON(r, http.MethodPut, "/admin/keys/9999/agent", map[string]any{"enabled": true})
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("missing key: %d, want 404", w.Code)
+	}
+	if code := decodeError(t, w).Error.Code; code != "not_found" {
+		t.Fatalf("missing key code = %q", code)
+	}
+}
+
+func TestSetAgentEnabledRejectsBadBody(t *testing.T) {
+	store := newFakeStore()
+	r := newKeyServer(store)
+	k := seedKey(t, store, "body", nil)
+	for name, body := range map[string]any{
+		"missing enabled": map[string]any{},
+		"wrong type":      map[string]any{"enabled": "yes"},
+	} {
+		w := doJSON(r, http.MethodPut, fmt.Sprintf("/admin/keys/%d/agent", k.ID), body)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+		if decodeError(t, w).Error.Code != "invalid_request" {
+			t.Fatalf("%s: code 不是 invalid_request", name)
+		}
 	}
 }

@@ -658,3 +658,51 @@ func TestMySQLKeyConcurrentReserveNeverOverDeducts(t *testing.T) {
 		}
 	}
 }
+
+// 98 号票:Agent 面作用域开关随行存取;存量库由 EnsureSchema 补列。
+func TestMySQLKeyAgentEnabledRoundTripAndMigration(t *testing.T) {
+	store, db := openKeyTestDB(t)
+	ctx := context.Background()
+
+	created, err := store.Create(ctx, apikey.Key{
+		Name: "agent", Prefix: "sk-agent", KeyHash: apikey.Hash("sk-agent-full"),
+		AgentEnabled: true, QuotaMicros: 500,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.AgentEnabled {
+		t.Fatal("Create 应带出 agent_enabled")
+	}
+	byHash, err := store.ByHash(ctx, apikey.Hash("sk-agent-full"))
+	if err != nil || !byHash.AgentEnabled {
+		t.Fatalf("ByHash agent_enabled = %v (%v)", byHash.AgentEnabled, err)
+	}
+	off, err := store.SetAgentEnabled(ctx, created.ID, false)
+	if err != nil || off.AgentEnabled {
+		t.Fatalf("SetAgentEnabled(false) = %+v, %v", off, err)
+	}
+	// 值未变的重复写:行仍在,不能误报 404。
+	again, err := store.SetAgentEnabled(ctx, created.ID, false)
+	if err != nil || again.AgentEnabled {
+		t.Fatalf("SetAgentEnabled 重复写 = %+v, %v", again, err)
+	}
+	if _, err := store.SetAgentEnabled(ctx, 9999, true); !errors.Is(err, apikey.ErrKeyNotFound) {
+		t.Fatalf("missing key err = %v, want ErrKeyNotFound", err)
+	}
+
+	// 存量库:抹掉列再跑 EnsureSchema,列回来且缺省 0。
+	if _, err := db.ExecContext(ctx, `ALTER TABLE api_keys DROP COLUMN agent_enabled`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnsureSchema(ctx); err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.ByHash(ctx, apikey.Hash("sk-agent-full"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old.AgentEnabled {
+		t.Fatal("补列后存量行应为缺省 0")
+	}
+}

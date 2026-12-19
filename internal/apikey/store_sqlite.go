@@ -20,15 +20,16 @@ func NewSQLiteStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{DB: db} }
 
 const sqliteSchema = `
 CREATE TABLE IF NOT EXISTS api_keys (
-	id           INTEGER PRIMARY KEY AUTOINCREMENT,
-	name         TEXT    NOT NULL,
-	prefix       TEXT    NOT NULL,
-	key_hash     TEXT    NOT NULL,
-	quota_micros INTEGER NOT NULL DEFAULT 0,
-	expires_at   TEXT    NULL,
-	revoked_at   TEXT    NULL,
-	created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z','now')),
-	updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z','now')),
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	name          TEXT    NOT NULL,
+	prefix        TEXT    NOT NULL,
+	key_hash      TEXT    NOT NULL,
+	quota_micros  INTEGER NOT NULL DEFAULT 0,
+	agent_enabled INTEGER NOT NULL DEFAULT 0,
+	expires_at    TEXT    NULL,
+	revoked_at    TEXT    NULL,
+	created_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z','now')),
+	updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z','now')),
 	CONSTRAINT uniq_api_key_hash UNIQUE (key_hash)
 )`
 
@@ -53,8 +54,40 @@ func (s *SQLiteStore) EnsureSchema(ctx context.Context) error {
 	if _, err := s.DB.ExecContext(ctx, sqliteQuotaLogSchema); err != nil {
 		return err
 	}
+	if err := s.migrateAgentEnabled(ctx); err != nil {
+		return err
+	}
 	_, err := s.DB.ExecContext(ctx,
 		`CREATE INDEX IF NOT EXISTS idx_api_key_quota_log_key ON api_key_quota_log (key_id, id)`)
+	return err
+}
+
+// migrateAgentEnabled widens tables created by earlier desktop builds
+// (98 号票):CREATE TABLE IF NOT EXISTS 不会加宽已存在的表,存量 app.db 靠
+// PRAGMA table_info 检查后 ALTER,与 canvastask 等包同一条幂等路。
+func (s *SQLiteStore) migrateAgentEnabled(ctx context.Context) error {
+	rows, err := s.DB.QueryContext(ctx, `PRAGMA table_info(api_keys)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "agent_enabled" {
+			return rows.Close()
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx,
+		`ALTER TABLE api_keys ADD COLUMN agent_enabled INTEGER NOT NULL DEFAULT 0`)
 	return err
 }
 
@@ -77,7 +110,7 @@ func scanSQLiteKey(scan rowScanner) (Key, error) {
 	var k Key
 	var expiresAt, revokedAt sql.NullString
 	var createdAt, updatedAt string
-	err := scan.Scan(&k.ID, &k.Name, &k.Prefix, &k.KeyHash, &k.QuotaMicros,
+	err := scan.Scan(&k.ID, &k.Name, &k.Prefix, &k.KeyHash, &k.QuotaMicros, &k.AgentEnabled,
 		&expiresAt, &revokedAt, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Key{}, ErrKeyNotFound
@@ -122,9 +155,9 @@ func (s *SQLiteStore) Create(ctx context.Context, k Key) (Key, error) {
 
 	now := nowText()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO api_keys (name, prefix, key_hash, quota_micros, expires_at, revoked_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		k.Name, k.Prefix, k.KeyHash, k.QuotaMicros, timePtrText(k.ExpiresAt), timePtrText(k.RevokedAt), now, now)
+		`INSERT INTO api_keys (name, prefix, key_hash, quota_micros, agent_enabled, expires_at, revoked_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		k.Name, k.Prefix, k.KeyHash, k.QuotaMicros, k.AgentEnabled, timePtrText(k.ExpiresAt), timePtrText(k.RevokedAt), now, now)
 	if err != nil {
 		return Key{}, err
 	}
@@ -170,6 +203,26 @@ func (s *SQLiteStore) ByHash(ctx context.Context, hash string) (Key, error) {
 
 // ByID returns the key or ErrKeyNotFound.
 func (s *SQLiteStore) ByID(ctx context.Context, id int64) (Key, error) {
+	return s.byID(ctx, id)
+}
+
+// SetAgentEnabled flips the Agent 面 scope switch; a missing row answers
+// ErrKeyNotFound rather than a silent no-op.
+func (s *SQLiteStore) SetAgentEnabled(ctx context.Context, id int64, enabled bool) (Key, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE api_keys SET agent_enabled = ? WHERE id = ?`, enabled, id)
+	if err != nil {
+		return Key{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Key{}, err
+	}
+	if n == 0 {
+		if _, err := s.byID(ctx, id); err != nil {
+			return Key{}, err
+		}
+	}
 	return s.byID(ctx, id)
 }
 

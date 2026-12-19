@@ -17,17 +17,37 @@ func NewMySQLStore(db *sql.DB) *MySQLStore { return &MySQLStore{DB: db} }
 
 const schema = `
 CREATE TABLE IF NOT EXISTS api_keys (
-	id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-	name         VARCHAR(64) NOT NULL,
-	prefix       VARCHAR(16) NOT NULL,
-	key_hash     CHAR(64)    NOT NULL,
-	quota_micros BIGINT      NOT NULL DEFAULT 0,
-	expires_at   DATETIME(6) NULL,
-	revoked_at   TIMESTAMP(6) NULL,
-	created_at   TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-	updated_at   TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+	id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	name          VARCHAR(64) NOT NULL,
+	prefix        VARCHAR(16) NOT NULL,
+	key_hash      CHAR(64)    NOT NULL,
+	quota_micros  BIGINT      NOT NULL DEFAULT 0,
+	agent_enabled TINYINT     NOT NULL DEFAULT 0,
+	expires_at    DATETIME(6) NULL,
+	revoked_at    TIMESTAMP(6) NULL,
+	created_at    TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+	updated_at    TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
 	UNIQUE KEY uniq_api_key_hash (key_hash)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4`
+
+// migrateAgentEnabled widens tables created before 98 号票 in place(CREATE
+// TABLE IF NOT EXISTS 不会加宽已存在的表)。缺省 0 = 存量 key 不自动获得
+// Agent 面的许可。Idempotent:列已在即返回。
+func (s *MySQLStore) migrateAgentEnabled(ctx context.Context) error {
+	var count int
+	if err := s.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM information_schema.COLUMNS
+		 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'api_keys' AND COLUMN_NAME = 'agent_enabled'`).
+		Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	_, err := s.DB.ExecContext(ctx,
+		`ALTER TABLE api_keys ADD COLUMN agent_enabled TINYINT NOT NULL DEFAULT 0`)
+	return err
+}
 
 // migrateExpiryToDateTime rewrites expires_at from the earlier TIMESTAMP(6)
 // build (max 2038-01-19, so a 2039 expiry failed the INSERT with a 500) to
@@ -69,10 +89,13 @@ func (s *MySQLStore) EnsureSchema(ctx context.Context) error {
 	if _, err := s.DB.ExecContext(ctx, quotaLogSchema); err != nil {
 		return err
 	}
+	if err := s.migrateAgentEnabled(ctx); err != nil {
+		return err
+	}
 	return s.migrateExpiryToDateTime(ctx)
 }
 
-const keyColumns = `id, name, prefix, key_hash, quota_micros, expires_at, revoked_at, created_at, updated_at`
+const keyColumns = `id, name, prefix, key_hash, quota_micros, agent_enabled, expires_at, revoked_at, created_at, updated_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -81,7 +104,7 @@ type rowScanner interface {
 func scanKey(scan rowScanner) (Key, error) {
 	var k Key
 	var expiresAt, revokedAt sql.NullTime
-	err := scan.Scan(&k.ID, &k.Name, &k.Prefix, &k.KeyHash, &k.QuotaMicros,
+	err := scan.Scan(&k.ID, &k.Name, &k.Prefix, &k.KeyHash, &k.QuotaMicros, &k.AgentEnabled,
 		&expiresAt, &revokedAt, &k.CreatedAt, &k.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Key{}, ErrKeyNotFound
@@ -111,9 +134,9 @@ func (s *MySQLStore) Create(ctx context.Context, k Key) (Key, error) {
 	defer tx.Rollback()
 
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO api_keys (name, prefix, key_hash, quota_micros, expires_at, revoked_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		k.Name, k.Prefix, k.KeyHash, k.QuotaMicros, k.ExpiresAt, k.RevokedAt)
+		`INSERT INTO api_keys (name, prefix, key_hash, quota_micros, agent_enabled, expires_at, revoked_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		k.Name, k.Prefix, k.KeyHash, k.QuotaMicros, k.AgentEnabled, k.ExpiresAt, k.RevokedAt)
 	if err != nil {
 		return Key{}, err
 	}
@@ -159,6 +182,27 @@ func (s *MySQLStore) ByHash(ctx context.Context, hash string) (Key, error) {
 
 // ByID returns the key or ErrKeyNotFound.
 func (s *MySQLStore) ByID(ctx context.Context, id int64) (Key, error) {
+	return s.byID(ctx, id)
+}
+
+// SetAgentEnabled flips the Agent 面 scope switch; a missing row answers
+// ErrKeyNotFound rather than a silent no-op.
+func (s *MySQLStore) SetAgentEnabled(ctx context.Context, id int64, enabled bool) (Key, error) {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE api_keys SET agent_enabled = ? WHERE id = ?`, enabled, id)
+	if err != nil {
+		return Key{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Key{}, err
+	}
+	if n == 0 {
+		// 值未变时 MySQL 也报 0 行受影响:行在不在要另外问一次。
+		if _, err := s.byID(ctx, id); err != nil {
+			return Key{}, err
+		}
+	}
 	return s.byID(ctx, id)
 }
 

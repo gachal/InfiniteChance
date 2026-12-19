@@ -73,10 +73,14 @@ type Key struct {
 	Prefix      string
 	KeyHash     string
 	QuotaMicros int64
-	ExpiresAt   *time.Time // nil = 永不过期
-	RevokedAt   *time.Time // nil = 未吊销
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// AgentEnabled 是 Agent 面的作用域开关(98 号票):false = 只能走中转面
+	// /v1,true = 另可进入画布服务的 /agent/v1 与 /mcp。缺省 false ——
+	// 存量 key 不因升级自动获得画布库的读写权。
+	AgentEnabled bool
+	ExpiresAt    *time.Time // nil = 永不过期
+	RevokedAt    *time.Time // nil = 未吊销
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // Status derives the current state; expiry is inclusive (a key is valid
@@ -148,6 +152,10 @@ type Store interface {
 	List(ctx context.Context) ([]Key, error)
 	// ByID returns the key or ErrKeyNotFound.
 	ByID(ctx context.Context, id int64) (Key, error)
+	// SetAgentEnabled flips the key's Agent 面作用域开关(98 号票)并返回
+	// 更新后的行;ErrKeyNotFound when there is no row. 对已吊销/已过期的
+	// key 照常可改 —— 开关只是许可,能不能用仍由 Status 裁决。
+	SetAgentEnabled(ctx context.Context, id int64, enabled bool) (Key, error)
 	// ByHash looks a presented key up by its hash. It returns the row
 	// regardless of revoked/expired state so callers can distinguish the
 	// rejection reason; ErrKeyNotFound when unknown.
