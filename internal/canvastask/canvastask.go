@@ -200,11 +200,16 @@ func NewID() (string, error) {
 // 不再二次解引用;参考素材 id 不进任务行,音频节点 data 持有 ref_asset_id
 // 供显示与溯源)。
 type Task struct {
-	ID           string
-	CanvasID     int64
-	NodeID       string
-	IPID         int64 // 无画布任务的 IP 归属(70 号票);画布任务恒 0
-	Kind         string
+	ID        string
+	CanvasID  int64
+	NodeID    string
+	IPID      int64 // 无画布任务的 IP 归属(70 号票);画布任务恒 0
+	// PayerKeyID 是提交方付费 key 的 id(98 号票 Agent 面):0 = 界面任务,
+	// 走服务级 key 池;>0 = agent 任务,worker 按调用方凭据选择上游调用
+	// (WP-D 落列与 gatewayFor)。提交时由 Submit/SubmitSheet 盖章,仅进程
+	// 内事实 —— store 与双方言列归 WP-D,本文件不动。
+	PayerKeyID int64
+	Kind       string
 	Prompt       string
 	Model        string
 	Size         string

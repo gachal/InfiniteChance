@@ -23,7 +23,6 @@ import (
 	"github.com/gachal/InfiniteChance/internal/apierr"
 	"github.com/gachal/InfiniteChance/internal/canvas"
 	"github.com/gachal/InfiniteChance/internal/character"
-	"github.com/gachal/InfiniteChance/internal/pricing"
 )
 
 // 设定图六类型(70 号票五类型;84 号票补第六类「光照色板」,label 白名单
@@ -147,7 +146,8 @@ func RegisterIPRoutes(group *gin.RouterGroup, h *Handlers) {
 }
 
 // ipTaskInput is the wire form of one sheet-task submit。prompt 不收 ——
-// 由服务端拼装(70 号票定案,拼装落任务行可审计)。
+// 由服务端拼装(70 号票定案,拼装落任务行可审计)。(98 号票起以
+// SheetInput 别名导出给服务调用方与 Agent 面。)
 type ipTaskInput struct {
 	CharacterID int64    `json:"character_id"`
 	VariantID   int64    `json:"variant_id"`
@@ -164,19 +164,19 @@ const ipCreateMaxImageRefs = 9
 
 // IPCreate accepts one sheet generation for the IP. The row lands queued
 // with canvas_id=0 —— worker 接手后的失败退款/重启恢复纪律与画布任务同路。
+// 校验、拼装与落行在 SubmitSheet(submit.go):这里只管 HTTP 形状 —— 路径
+// 绑定、IP 存在性(与网关装配)照旧先于请求体绑定,响应顺序与拆分前
+// 逐字节相同;SubmitSheet 复用同一 GetIP 取风格段。
 func (h *Handlers) IPCreate(c *gin.Context) {
 	ipID, ok := bindIPID(c)
 	if !ok {
 		return
 	}
-	// 单次 GetIP 回答存在性(ErrIPNotFound → 404)并把行带回 —— prompt
-	// 的风格段复用同一行,不再先 IPExists 后 GetIP 双查询。
-	ip, err := h.IPs.GetIP(c.Request.Context(), ipID)
-	if errors.Is(err, canvas.ErrIPNotFound) {
-		apierr.NotFound(c, "IP 企划不存在")
-		return
-	}
-	if err != nil {
+	if _, err := h.IPs.GetIP(c.Request.Context(), ipID); err != nil {
+		if errors.Is(err, canvas.ErrIPNotFound) {
+			apierr.NotFound(c, "IP 企划不存在")
+			return
+		}
 		h.failStore(c, err)
 		return
 	}
@@ -184,132 +184,14 @@ func (h *Handlers) IPCreate(c *gin.Context) {
 		return
 	}
 
-	var in ipTaskInput
+	var in SheetInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apierr.InvalidRequest(c, "请求体必须是 {character_id, variant_id, sheet_type, model} JSON")
 		return
 	}
-	if in.CharacterID < 1 {
-		apierr.InvalidRequest(c, "character_id 必须是正整数")
-		return
-	}
-	if in.VariantID < 1 {
-		apierr.InvalidRequest(c, "variant_id 必须是正整数")
-		return
-	}
-	// 角色必须存在且严格属于本 IP(52 号票消费面同款校验;跨 IP 即按
-	// 不存在答 404,不泄露其他 IP 的目录)。
-	ch, err := h.Characters.GetCharacter(c.Request.Context(), in.CharacterID)
-	if errors.Is(err, character.ErrCharacterNotFound) || (err == nil && ch.IPID != ipID) {
-		apierr.NotFound(c, "角色不存在或不属于本 IP")
-		return
-	}
+	task, err := h.SubmitSheet(c.Request.Context(), ipID, 0, in)
 	if err != nil {
-		h.failStore(c, err)
-		return
-	}
-	variantName, variantNote, variantPalette, ok := variantFacts(ch, in.VariantID)
-	if !ok {
-		apierr.InvalidRequest(c, "变体不属于该角色")
-		return
-	}
-	sheetType := strings.TrimSpace(in.SheetType)
-	if sheetType == "" {
-		// 缺省 = 默认档三视图(前端下拉同默认)。
-		sheetType = SheetTypes[0]
-	}
-	if !validSheetType(sheetType) {
-		apierr.InvalidRequest(c, "sheet_type 必须是三视图、多视图、表情集、色板、光照色板或姿态之一")
-		return
-	}
-	model := strings.TrimSpace(in.Model)
-	if model == "" {
-		apierr.InvalidRequest(c, "model 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(model) > pricing.ModelNameRunes {
-		apierr.InvalidRequest(c, "model 名最多 200 个字符")
-		return
-	}
-	size := strings.TrimSpace(in.Size)
-	if utf8.RuneCountInString(size) > pricing.MaxSizeRunes {
-		apierr.InvalidRequest(c, "size 最多 64 个字符")
-		return
-	}
-	// 透明背景与画布 image 任务同款校验(37 号票):仅 transparent 一个
-	// 枚举值,严格全等不 trim。
-	background := ""
-	if in.Background != "" {
-		if in.Background != "transparent" {
-			apierr.InvalidRequest(c, "background 仅支持 transparent")
-			return
-		}
-		background = in.Background
-	}
-	// 参考图(70 号票 B3:变体已存设定图默认带最近一张,可手动移除):
-	// 与画布图生图同一条解引用(data: URI 拒、逐条解析、超限拒)。
-	var imageRefs []string
-	if len(in.ImageURLs) > 0 {
-		if len(in.ImageURLs) > ipCreateMaxImageRefs {
-			apierr.InvalidRequest(c, "image_urls 最多 "+strconv.Itoa(ipCreateMaxImageRefs)+" 条")
-			return
-		}
-		for _, raw := range in.ImageURLs {
-			resolved, err := h.resolveImageRef(c.Request.Context(), strings.TrimSpace(raw))
-			if err != nil {
-				h.failImageRef(c, err)
-				return
-			}
-			if utf8.RuneCountInString(resolved) > maxImageRefRunes {
-				apierr.InvalidRequest(c, "image_urls 每条最多 4096 个字符")
-				return
-			}
-			imageRefs = append(imageRefs, resolved)
-		}
-	}
-	// 提交前先看价:生图按次轨,未配价/轨道不符的提交注定失败,当场拒绝
-	// (画布 image 任务同款)。
-	price, err := h.Models.ByModel(c.Request.Context(), model)
-	if errors.Is(err, pricing.ErrNotFound) {
-		apierr.Write(c, http.StatusBadRequest, "model_not_priced",
-			"模型 "+model+" 未配置计价,请先在管理端配置价格")
-		return
-	}
-	if err != nil {
-		h.failStore(c, err)
-		return
-	}
-	if price.Unit != pricing.UnitCall || price.Call == nil {
-		apierr.Write(c, http.StatusBadRequest, "model_not_priced",
-			"模型 "+model+" 不是按次计价的生图模型")
-		return
-	}
-
-	// IP 画面风格(69 号票)拼段:入口单次 GetIP 已把行带回,这里只取
-	// Style —— 风格是增益不是前置,未配/为空即无风格段,不拦生成。
-	style := ip.Style
-	prompt := BuildSheetPrompt(sheetType, SheetFacts{
-		Name:        ch.Name,
-		Alias:       ch.Alias,
-		Description: ch.Description,
-		Detail:      ch.Detail,
-		VariantName: variantName,
-		VariantNote: variantNote,
-		Palette:     variantPalette,
-	}, style)
-
-	id, err := NewID()
-	if err != nil {
-		h.failStore(c, err)
-		return
-	}
-	task, err := h.Tasks.Create(c.Request.Context(), Task{
-		ID: id, CanvasID: 0, NodeID: "", IPID: ipID, Kind: KindImage,
-		Prompt: prompt, Model: model, Size: size, Background: background,
-		ImageRefs: imageRefs,
-	})
-	if err != nil {
-		h.failStore(c, err)
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"task": toTaskJSON(task)})
