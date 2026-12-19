@@ -54,6 +54,23 @@ func openAssetTestDB(t *testing.T) *asset.MySQLStore {
 	if err := store.EnsureSchema(ctx); err != nil {
 		t.Fatalf("EnsureSchema: %v", err)
 	}
+	// List 的画布名与 IP 名来自 canvases / ips 的 LEFT JOIN;两张表由画布
+	// 服务的 EnsureSchema 建,这里补最小形。放在共用的开库里:每个走到
+	// List 的用例都有,新建的测试库上首跑也不依赖用例先后。
+	for _, ddl := range []string{
+		`CREATE TABLE IF NOT EXISTS canvases (
+			id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			name VARCHAR(128) NOT NULL
+		 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS ips (
+			id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+			name VARCHAR(255) NOT NULL
+		 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4`,
+	} {
+		if _, err := db.ExecContext(ctx, ddl); err != nil {
+			t.Fatalf("create join tables: %v", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM assets"); err != nil {
 		t.Fatalf("clean assets: %v", err)
 	}
@@ -122,15 +139,8 @@ func TestMySQLAssetListFilterAndDelete(t *testing.T) {
 	store := openAssetTestDB(t)
 	ctx := context.Background()
 
-	// List 的画布名来自 canvases 的 LEFT JOIN;该表由画布服务的
-	// EnsureSchema 建,这里补最小形以验证 join 与「画布已删名字为空」。
-	if _, err := store.DB.ExecContext(ctx,
-		`CREATE TABLE IF NOT EXISTS canvases (
-			id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-			name VARCHAR(128) NOT NULL
-		 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4`); err != nil {
-		t.Fatalf("create canvases: %v", err)
-	}
+	// List 的画布名来自 canvases 的 LEFT JOIN;最小形的表在 openAssetTestDB
+	// 里建好,这里只清空并落一行以验证 join 与「画布已删名字为空」。
 	if _, err := store.DB.ExecContext(ctx, "DELETE FROM canvases"); err != nil {
 		t.Fatalf("clean canvases: %v", err)
 	}
@@ -341,15 +351,8 @@ func TestMySQLAssetIPScopeFilter(t *testing.T) {
 	store := openAssetTestDB(t)
 	ctx := context.Background()
 
-	// List 的 IP 名来自 ips 的 LEFT JOIN;真实 ips 表由 canvas 服务的
-	// EnsureSchema 建,这里补最小形以验证 join 与「ip_id=0 名字为空」。
-	if _, err := store.DB.ExecContext(ctx,
-		`CREATE TABLE IF NOT EXISTS ips (
-			id   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-			name VARCHAR(255) NOT NULL
-		 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4`); err != nil {
-		t.Fatalf("create ips: %v", err)
-	}
+	// List 的 IP 名来自 ips 的 LEFT JOIN;最小形的表在 openAssetTestDB 里
+	// 建好,这里只清空并落一行以验证 join 与「ip_id=0 名字为空」。
 	if _, err := store.DB.ExecContext(ctx, "DELETE FROM ips"); err != nil {
 		t.Fatalf("clean ips: %v", err)
 	}
