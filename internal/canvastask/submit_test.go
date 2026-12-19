@@ -395,6 +395,34 @@ func TestRetryTaskErrors(t *testing.T) {
 	})
 }
 
+// 调用方付费的任务(98 号票)只在凭据已登记时回队:界面的重试按钮手里
+// 没有明文 key,放了也只会以「调用方 key 不可用」再失败一次 —— 当场拒绝
+// 并说清去哪重试;Agent 面先登记再调,照旧回队。
+func TestRetryTaskRefusesUnregisteredPaidTask(t *testing.T) {
+	h, tasks := newSubmitEnv(&okGateway{})
+	payers := canvastask.NewPayers()
+	h.Payers = payers
+	seed := canvastask.Task{ID: "ct_p1", CanvasID: 7, Kind: canvastask.KindVideo,
+		Status: canvastask.StatusFailed, Error: "上游失败", PayerKeyID: 9}
+	tasks.tasks[seed.ID] = seed
+
+	_, err := h.RetryTask(context.Background(), "ct_p1", 7)
+	wantAPIErr(t, err, http.StatusForbidden, "agent_paid_task",
+		"这个任务由 Agent 面的调用方 key 付费,画布界面不能重试:让 agent 在 Agent 面重试,或在界面上重新生成")
+	if got := tasks.tasks[seed.ID]; got.Status != canvastask.StatusFailed {
+		t.Fatalf("被拒的任务不该回队:%q", got.Status)
+	}
+
+	payers.Bind("ct_p1", "sk-caller")
+	task, err := h.RetryTask(context.Background(), "ct_p1", 7)
+	if err != nil {
+		t.Fatalf("已登记的付费任务应回队:%v", err)
+	}
+	if task.Status != canvastask.StatusQueued {
+		t.Fatalf("重试后应回队列,得到 %q", task.Status)
+	}
+}
+
 func TestCatalogsSerializeLikeWireResponses(t *testing.T) {
 	env := newHandlerEnv(&okGateway{})
 	mh := &canvastask.ModelHandlers{Prices: fakePrices{}, Channels: fakeChannels{}}

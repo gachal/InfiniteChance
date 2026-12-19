@@ -289,9 +289,25 @@ func (h *Handlers) persistTask(ctx context.Context, scope TaskScope, payerKeyID 
 // 定,编辑器的重试按钮照旧轮询同一任务;Agent 面按 payer_key_id 收窄可见
 // 面后同样调它(id 命名空间按 canvasID 收窄,自由/IP 任务传 0)。网关未
 // 配置时同码 503 拒绝(提交同纪律 —— 不把注定跑不动的任务重新入队)。
+// 调用方付费的任务(PayerKeyID≠0)只在凭据已登记时回队:Agent 面先登记
+// 再调;界面的重试按钮手里没有明文 key,放它回队只会以「调用方 key
+// 不可用」再失败一次,不如当场说清去哪重试。
 func (h *Handlers) RetryTask(ctx context.Context, id string, canvasID int64) (Task, error) {
 	if err := h.requireGatewayErr(); err != nil {
 		return Task{}, err
+	}
+	current, err := h.Tasks.Get(ctx, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Task{}, apierr.NotFoundErr("任务不存在")
+	case err != nil:
+		return Task{}, storeError(err)
+	}
+	if current.PayerKeyID != 0 {
+		if _, ok := h.Payers.Resolve(id); !ok {
+			return Task{}, apierr.ForbiddenErr("agent_paid_task",
+				"这个任务由 Agent 面的调用方 key 付费,画布界面不能重试:让 agent 在 Agent 面重试,或在界面上重新生成")
+		}
 	}
 	task, err := h.Tasks.ResetForRetry(ctx, id, canvasID)
 	switch {

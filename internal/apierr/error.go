@@ -39,6 +39,11 @@ func ConflictErr(code, message string) *Error {
 	return New(http.StatusConflict, code, message)
 }
 
+// ForbiddenErr 对应 403 + 自定义 code。
+func ForbiddenErr(code, message string) *Error {
+	return New(http.StatusForbidden, code, message)
+}
+
 // Unavailable 是 503 + 自定义 code(gateway_unconfigured 一类装配态拒绝)。
 func Unavailable(code, message string) *Error {
 	return New(http.StatusServiceUnavailable, code, message)

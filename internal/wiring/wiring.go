@@ -191,6 +191,8 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 		PublicBaseURL: publicBase,
 		IPs:           s.IPs,
 		Characters:    s.Characters,
+		// 界面的重试按钮据此拒绝 Agent 面付费任务(明文 key 不在界面)。
+		Payers: s.Payers,
 	}
 	canvastask.RegisterRoutes(group, taskHandlers)
 	// 无画布任务端点族(70 号票,ADR 0007):IP 库级生成路径(角色设定图

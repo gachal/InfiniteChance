@@ -105,6 +105,10 @@ type Handlers struct {
 	// 自有公网地址优先、厂商原址回落)。19 号票落地 settings 前没有配置
 	// 来源,留 nil = 未配置,解析行为与升级前一致。
 	PublicBaseURL func(ctx context.Context) string
+	// Payers 是调用方付费任务的明文 key 登记表(98 号票),只被 RetryTask
+	// 读:付费任务回队前凭据必须已登记(Agent 面先登记再调)。nil = 没有
+	// 登记表,付费任务一律不可重试。
+	Payers *Payers
 }
 
 // RegisterRoutes mounts (relative to the group, which the binary mounts at
