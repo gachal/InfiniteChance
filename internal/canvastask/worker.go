@@ -63,6 +63,15 @@ type VoiceLedger interface {
 type Worker struct {
 	store   Store
 	gateway Gateway
+	// payers 是调用方 key 的进程内登记表(98 号票调用方付费):PayerKeyID≠0
+	// 的任务从这里按 taskID 取调用方明文 key,铸一把带该 key 的网关克隆。
+	// nil 时付费任务一律按「调用方 key 不可用」失败收尾(等价于重启后的
+	// 空登记表世界);明文 key 不落盘不进日志(AGENTS.md 硬性约束 1)。
+	payers *Payers
+	// payerGateway 是「一把 key → 一把网关」的绑定函数(98 号票):nil 时
+	// 用默认绑定 —— w.gateway 为 *Client 时以 WithKey 克隆(共用 HTTP
+	// client 与 BaseURL,只换 Bearer)。测试替身经 WithPayerGateway 注入。
+	payerGateway func(key string) Gateway
 	// storage 落产物字节(14 号票):nil 时跳过转存,素材行只带厂商地址
 	// —— 与 10 号票的旧行为一致,测试与未配存储的部署都靠这个 nil 分支。
 	storage objectstore.Store
@@ -230,6 +239,27 @@ func WithStorage(s objectstore.Store) WorkerOption {
 	return func(w *Worker) { w.storage = s }
 }
 
+// WithPayers 装上调用方 key 登记表(98 号票调用方付费):PayerKeyID≠0 的
+// 任务经 gatewayFor 从这里取调用方凭据。nil 安全 —— 不装(或装 nil)时
+// 付费任务按「调用方 key 不可用」失败收尾,与重启后登记丢失同形。
+func WithPayers(p *Payers) WorkerOption {
+	return func(w *Worker) {
+		if p != nil {
+			w.payers = p
+		}
+	}
+}
+
+// WithPayerGateway 注入「调用方 key → 网关」的绑定函数(98 号票,测试替身
+// 用):默认绑定见 gatewayFor —— w.gateway 是 *Client 时以 WithKey 克隆。
+func WithPayerGateway(fn func(key string) Gateway) WorkerOption {
+	return func(w *Worker) {
+		if fn != nil {
+			w.payerGateway = fn
+		}
+	}
+}
+
 // WithCanvases lets the worker carry each task's canvas IP into its asset
 // row (50 号票的归属传导);nil keeps rows at 0(全局)。
 func WithCanvases(g CanvasGetter) WorkerOption {
@@ -238,6 +268,57 @@ func WithCanvases(g CanvasGetter) WorkerOption {
 			w.canvases = g
 		}
 	}
+}
+
+// ErrPayerUnavailable 是调用方 key 不可用的哨兵(98 号票调用方付费):
+// PayerKeyID≠0 的任务在登记表里没有凭据(服务重启后内存登记丢失,或绑定
+// 函数无从铸网关)。任务按可行动的原因失败收尾 —— agent 可用同一把 key
+// 走网关查询/取消远端任务结算,然后重试;原因绝不携带 key。
+var ErrPayerUnavailable = errors.New("canvastask: caller key unavailable")
+
+// gatewayFor 按任务取这次运行要用的网关凭据(98 号票调用方付费):界面
+// 任务(PayerKeyID=0)照旧服务级 key,行为逐字节不变;agent 任务从登记表
+// 取调用方明文 key 铸一把带该 key 的克隆 —— 网关的异步任务读取按 key 校验
+// 归属,预扣/结算/退款又记在这把 key 的额度上,所以整段生命周期必须是
+// 同一把 key,不能中途换服务级 key 续轮询。登记未命中回
+// ErrPayerUnavailable,由 runOne 按可行动原因收尾。返回值是持有 key 的
+// 值:登记随后被 Release 不影响已铸出的克隆(配乐后台排空继续轮询语义)。
+func (w *Worker) gatewayFor(t Task) (Gateway, error) {
+	if t.PayerKeyID == 0 {
+		return w.gateway, nil
+	}
+	if w.payers != nil {
+		if key, ok := w.payers.Resolve(t.ID); ok {
+			if bind := w.payerBind(); bind != nil {
+				return bind(key), nil
+			}
+		}
+	}
+	return nil, ErrPayerUnavailable
+}
+
+// payerBind 回答「怎么用一把明文 key 铸网关」:优先测试注入的绑定函数;
+// 默认形态是 w.gateway 为 *Client 时的 WithKey 克隆。无从绑定(裸 Gateway
+// 替身又没注入)返回 nil,付费任务按不可用收尾。
+func (w *Worker) payerBind() func(string) Gateway {
+	if w.payerGateway != nil {
+		return w.payerGateway
+	}
+	if c, ok := w.gateway.(*Client); ok {
+		return func(key string) Gateway { return c.WithKey(key) }
+	}
+	return nil
+}
+
+// payerUnavailableReason 是登记丢失收尾的既定文案(98 号票裁量与注记第一
+// 条:按失败收尾,原因带 remote_task_id 让 agent 能用同一把 key 查询/取消
+// 结算后重试)。两种变体缺一不可 —— 带句柄的任务预扣还挂在网关侧,agent
+// 需要知道句柄才知道去结算谁;文案绝不携带 key。
+func payerUnavailableReason(t Task) string {
+	if t.RemoteTaskID != "" {
+		return fmt.Sprintf("Agent 面调用方 key 不可用(服务重启后内存登记丢失),任务中断;网关任务 %s 的预扣可由调用方用同一把 key 查询或取消以结算,然后重试", t.RemoteTaskID)
+	}
+	return "Agent 面调用方 key 不可用(服务重启后内存登记丢失),任务中断,请重试"
 }
 
 // canvasIPID resolves the task canvas's owning IP. 画布已删落 0(不阻塞,
@@ -312,6 +393,13 @@ func (w *Worker) Run(ctx context.Context) {
 		go func(t Task) {
 			defer func() { <-slots }()
 			w.runOne(ctx, t)
+			// 调用方付费(98 号票):任务离开 runner(任意终态路径)即释放
+			// 登记表条目 —— 明文 key 不在内存里多活一拍。放在 Run 的协程
+			// 里做,runner 的任何返回路径都遗忘不了;已铸出的网关克隆仍持
+			// 有 key 值,但 runner 返回后不会再有该任务的上游调用。
+			if t.PayerKeyID != 0 {
+				w.payers.Release(t.ID)
+			}
 		}(task)
 	}
 }
@@ -329,23 +417,34 @@ func (w *Worker) sleep(ctx context.Context) bool {
 // runOne carries one claimed task through the gateway and closes it out,
 // dispatching on the task kind: the synchronous image call, the async
 // video contract's submit-and-poll loop, or the 音色闭环的两支 (57 号票
-// —— voice 的部署轮询与 tts 的同步合成).
+// —— voice 的部署轮询与 tts 的同步合成). 网关凭据在入口按任务解析一次
+// (98 号票调用方付费):解析失败(登记丢失)按可行动原因就地失败收尾,
+// 解析出的值贯穿该任务的全部 runner —— 每个任务的上游调用从头到尾同一
+// 把 key。
 func (w *Worker) runOne(parent context.Context, t Task) {
+	gw, gerr := w.gatewayFor(t)
+	if gerr != nil {
+		// 调用方 key 不可用(服务重启后内存登记丢失):不碰网关,按既定
+		// 文案失败收尾。收尾走脱离 parent 时限的 context —— 决定性的
+		// 状态落库不因任何时限丢失。
+		w.fail(context.WithoutCancel(parent), t.ID, payerUnavailableReason(t))
+		return
+	}
 	switch t.Kind {
 	case KindVideo:
-		w.runVideo(parent, t)
+		w.runVideo(parent, t, gw)
 		return
 	case KindVoice:
-		w.runVoice(parent, t)
+		w.runVoice(parent, t, gw)
 		return
 	case KindTts:
-		w.runTts(parent, t)
+		w.runTts(parent, t, gw)
 		return
 	case KindMusic:
-		w.runMusic(parent, t)
+		w.runMusic(parent, t, gw)
 		return
 	case KindSfx:
-		w.runSfx(parent, t)
+		w.runSfx(parent, t, gw)
 		return
 	}
 
@@ -360,17 +459,15 @@ func (w *Worker) runOne(parent context.Context, t Task) {
 	// "transparent",createInput 已校验),空串不落线。SceneType(81 号票)
 	// 亦然:非空(只可能是 "3d_panorama",createInput 已校验)即随两条
 	// 分流路上送,空串不落线。
-	// 来源标记(70 号票):无画布任务落 ip=<id> task=<ct> gen=asset,
-	// 画布任务形状 canvas=<id> task=<ct> node=<id> 不动 —— admin 用量审计
-	// 的 asset 档按它过滤。
-	source := fmt.Sprintf("canvas=%d task=%s node=%s", t.CanvasID, t.ID, t.NodeID)
-	if t.CanvasID == 0 {
-		source = fmt.Sprintf("ip=%d task=%s gen=asset", t.IPID, t.ID)
-	}
+	// 来源标记(70 号票三态,98 号票收拢进 taskSource):画布任务
+	// canvas=… task=… node=…、IP 设定图任务 ip=… task=… gen=asset、自由
+	// 任务(Agent 面)agent=<payerKeyID> task=… —— admin 用量审计的
+	// asset 档按它过滤。
+	source := taskSource(t, false)
 	var result ImageResult
 	var err error
 	if len(t.ImageRefs) > 0 {
-		result, err = w.gateway.EditImage(ctx, EditRequest{
+		result, err = gw.EditImage(ctx, EditRequest{
 			Model:      t.Model,
 			Prompt:     t.Prompt,
 			Size:       t.Size,
@@ -380,7 +477,7 @@ func (w *Worker) runOne(parent context.Context, t Task) {
 			Source:     source,
 		})
 	} else {
-		result, err = w.gateway.GenerateImage(ctx, ImageRequest{
+		result, err = gw.GenerateImage(ctx, ImageRequest{
 			Model:      t.Model,
 			Prompt:     t.Prompt,
 			Size:       t.Size,
@@ -416,8 +513,7 @@ func (w *Worker) runOne(parent context.Context, t Task) {
 // 事实(旧行为);否则把字节落进对象存储并带上 object_key 三件套。转存
 // 失败以 error 上抛,由调用方按任务失败收尾 —— 原因留在任务行上,可重
 // 试,不悄悄留下只有临时厂商地址(约 24h 过期)的素材。
-// 70 号票:无画布任务(canvas_id=0)落 ips/ 前缀(ADR 0007 四分归档),
-// 素材行 ip_id 读任务行;画布任务照旧 canvases/ + 查画布。
+// 归属三态经 transferFor 落键(70 号票四分、98 号票五分归档)。
 func (w *Worker) archive(ctx context.Context, t Task, url string) (asset.Asset, error) {
 	a := asset.Asset{
 		Kind:     t.Kind,
@@ -431,13 +527,7 @@ func (w *Worker) archive(ctx context.Context, t Task, url string) (asset.Asset, 
 	if w.storage == nil {
 		return a, nil
 	}
-	var stored asset.Stored
-	var err error
-	if t.CanvasID == 0 {
-		stored, err = asset.TransferIP(ctx, w.storage, nil, t.IPID, t.ID, t.Kind, url)
-	} else {
-		stored, err = asset.Transfer(ctx, w.storage, nil, t.CanvasID, t.ID, t.Kind, url)
-	}
+	stored, err := w.transferFor(ctx, t, t.Kind, url)
 	if err != nil {
 		return asset.Asset{}, err
 	}
@@ -446,6 +536,22 @@ func (w *Worker) archive(ctx context.Context, t Task, url string) (asset.Asset, 
 	a.SizeBytes = stored.SizeBytes
 	a.ContentHash = stored.ContentHash // 48 号票:转存链只落列不复用
 	return a, nil
+}
+
+// transferFor 按任务归属挑产物转存的目录形状(五分归档):画布任务
+// canvases/、IP 设定图任务 ips/(70 号票)、自由任务 —— 无画布无 IP 的
+// Agent 面任务 —— agent/(98 号票)。凡按 canvas_id=0 分支的代码要同时看
+// ip_id(ADR 0009 纪律);kind 参数是产物在素材行的种类(音频产物一律
+// audio,与任务 kind 无关),字节纪律三档同一份(48 号票只落列不复用)。
+func (w *Worker) transferFor(ctx context.Context, t Task, kind, url string) (asset.Stored, error) {
+	switch {
+	case t.CanvasID != 0:
+		return asset.Transfer(ctx, w.storage, nil, t.CanvasID, t.ID, kind, url)
+	case t.IPID != 0:
+		return asset.TransferIP(ctx, w.storage, nil, t.IPID, t.ID, kind, url)
+	default:
+		return asset.TransferAgent(ctx, w.storage, nil, t.ID, kind, url)
+	}
 }
 
 // fail closes a task failed with a truncated reason (the error column is
@@ -457,6 +563,40 @@ func (w *Worker) fail(ctx context.Context, id, reason string) {
 	if _, _, ferr := w.store.FinalizeFailure(ctx, id, reason); ferr != nil {
 		w.logger.Printf("canvastask: finalize failure %s: %v", id, ferr)
 	}
+}
+
+// taskSource 是任务级来源标记(X-InfiniteChance-Source 值)的统一构造
+// (98 号票把 70 号票起分散的几处收拢成一份):base 按归属三态 —— 画布
+// 任务 canvas=%d task=%s node=%s、IP 设定图任务 ip=%d task=%s gen=asset、
+// 自由任务(无画布无 IP,Agent 面)agent=<payerKeyID> task=…;withKind
+// 是音色闭环/配乐/音效家族的后缀(这些 runner 今天就在串尾带 kind=%s,
+// 三态同带,审计在同前缀内仍可分 kind),图片/视频家族不带。调用方付费
+// (98 号票)的 agent 任务统一追加 via=agent —— 用量审计据此把调用方 key
+// 的花费与服务级 key 池分开;界面任务(PayerKeyID=0)逐字节不变。
+func taskSource(t Task, withKind bool) string {
+	var s string
+	switch {
+	case t.CanvasID != 0:
+		s = fmt.Sprintf("canvas=%d task=%s node=%s", t.CanvasID, t.ID, t.NodeID)
+	case t.IPID != 0:
+		s = fmt.Sprintf("ip=%d task=%s gen=asset", t.IPID, t.ID)
+	default:
+		s = fmt.Sprintf("agent=%d task=%s", t.PayerKeyID, t.ID)
+	}
+	if withKind {
+		s += " kind=" + t.Kind
+	}
+	if t.PayerKeyID != 0 {
+		s += " via=agent"
+	}
+	return s
+}
+
+// nodeTaskSource 是节点任务的 X-InfiniteChance-Source 值(图片/视频的
+// canvas=%d task=%s node=%s 同族,kind 进来源串供审计分辨;音色闭环两支
+// 与配乐/音效共用,98 号票起经 taskSource 带三态与 via=agent)。
+func nodeTaskSource(t Task) string {
+	return taskSource(t, true)
 }
 
 // videoRequestFor translates one video task row into the gateway submit
@@ -472,7 +612,7 @@ func videoRequestFor(t Task) VideoRequest {
 		Size:    t.Size,
 		Ratio:   t.Ratio,
 		Image:   t.ImageRef,
-		Source:  fmt.Sprintf("canvas=%d task=%s node=%s", t.CanvasID, t.ID, t.NodeID),
+		Source:  taskSource(t, false),
 	}
 	for _, r := range t.VideoRefs {
 		switch r.Role {
@@ -494,7 +634,7 @@ func videoRequestFor(t Task) VideoRequest {
 // the quota hold) and closes the row; the poll loop simply observes whatever
 // the gateway then answers, and its guarded finalizers lose cleanly when the
 // handler got there first.
-func (w *Worker) runVideo(parent context.Context, t Task) {
+func (w *Worker) runVideo(parent context.Context, t Task, gw Gateway) {
 	ctx, cancel := context.WithTimeout(parent, w.videoTaskTimeout)
 	defer cancel()
 
@@ -502,14 +642,14 @@ func (w *Worker) runVideo(parent context.Context, t Task) {
 	// 重试或重启恢复的任务带着上一次的远端任务:先取消它 —— 失败任务上
 	// 它已终态(取消只是对账),崩溃遗留的任务则由此释放预扣。
 	if t.RemoteTaskID != "" {
-		if err := w.gateway.CancelVideo(bookkeeping, t.RemoteTaskID); err != nil {
+		if err := gw.CancelVideo(bookkeeping, t.RemoteTaskID); err != nil {
 			w.logger.Printf("canvastask: cancel stale remote %s for %s: %v", t.RemoteTaskID, t.ID, err)
 		}
 	}
 
 	w.logger.Printf("canvastask: running %s (canvas %d, node %s, kind video, attempt %d)",
 		t.ID, t.CanvasID, t.NodeID, t.Attempts)
-	ref, err := w.gateway.SubmitVideo(ctx, videoRequestFor(t))
+	ref, err := gw.SubmitVideo(ctx, videoRequestFor(t))
 	if err != nil {
 		w.fail(bookkeeping, t.ID, err.Error())
 		return
@@ -522,7 +662,7 @@ func (w *Worker) runVideo(parent context.Context, t Task) {
 	if _, ok, aerr := w.store.AttachRemote(bookkeeping, t.ID, ref.TaskID); aerr != nil {
 		w.logger.Printf("canvastask: attach remote %s to %s: %v", ref.TaskID, t.ID, aerr)
 	} else if !ok {
-		if cerr := w.gateway.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
+		if cerr := gw.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
 			w.logger.Printf("canvastask: cancel race-lost remote %s for %s: %v", ref.TaskID, t.ID, cerr)
 		}
 		return
@@ -534,7 +674,7 @@ func (w *Worker) runVideo(parent context.Context, t Task) {
 			// 时限到:取消网关任务让预扣退回,任务行按失败收尾并给出原因
 			// (可重试)。取消走脱离时限的 context —— 决定性的收尾不因
 			// deadline 到点而丢失。
-			if cerr := w.gateway.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
+			if cerr := gw.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
 				w.logger.Printf("canvastask: cancel on timeout for %s (remote %s): %v", t.ID, ref.TaskID, cerr)
 			}
 			w.fail(bookkeeping, t.ID, fmt.Sprintf("生成超时(上限 %s),已取消网关任务", w.videoTaskTimeout))
@@ -546,13 +686,13 @@ func (w *Worker) runVideo(parent context.Context, t Task) {
 		// RPC 可能失败(只留日志)。行已不在 running 而网关任务还在跑,
 		// 厂商若先完成,网关会照常结算 —— 就地补一次取消,预扣原路退回。
 		if row, gerr := w.store.Get(ctx, t.ID); gerr == nil && Terminal(row.Status) {
-			if cerr := w.gateway.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
+			if cerr := gw.CancelVideo(bookkeeping, ref.TaskID); cerr != nil {
 				w.logger.Printf("canvastask: cancel abandoned remote %s for %s: %v", ref.TaskID, t.ID, cerr)
 			}
 			return
 		}
 
-		poll, err := w.gateway.PollVideo(ctx, ref.TaskID)
+		poll, err := gw.PollVideo(ctx, ref.TaskID)
 		if err != nil {
 			// 一次轮询失败不是任务失败:网关的轮询是代理语义,暂态故障
 			// 稍后再试;总时限兜底。
@@ -599,13 +739,6 @@ func (w *Worker) runVideo(parent context.Context, t Task) {
 	}
 }
 
-// nodeTaskSource 是节点任务的 X-InfiniteChance-Source 值(图片/视频的
-// canvas=%d task=%s node=%s 同族,kind 进来源串供审计分辨;音色闭环两支
-// 与配乐共用)。
-func nodeTaskSource(t Task) string {
-	return fmt.Sprintf("canvas=%d task=%s node=%s kind=%s", t.CanvasID, t.ID, t.NodeID, t.Kind)
-}
-
 // pickVoiceChannel auto-pins the channel for a voice-creation task whose
 // spec carries no channel (57 号票):启用 + audio 能力 + 同时映射
 // voice-enrollment 与目标合成模型 的渠道里取优先级最高者(平局按 id 升序
@@ -646,7 +779,7 @@ func (w *Worker) pickVoiceChannel(ctx context.Context, targetModel string) (int6
 // finalize;UNDEPLOYED 丢句柄重建;不存在/被拒重建);轮询超时句柄保留
 // (上游继续部署,预扣不退),重试续查不重复创建;UNDEPLOYED → failed
 // (上游审核未通过,丢弃句柄)。
-func (w *Worker) runVoice(parent context.Context, t Task) {
+func (w *Worker) runVoice(parent context.Context, t Task, gw Gateway) {
 	ctx, cancel := context.WithTimeout(parent, w.voiceTaskTimeout)
 	defer cancel()
 	bookkeeping := context.WithoutCancel(parent)
@@ -682,7 +815,7 @@ func (w *Worker) runVoice(parent context.Context, t Task) {
 
 	handle := spec.RemoteVoiceID
 	if handle != "" {
-		status, err := w.gateway.QueryVoice(ctx, channelID, handle, source)
+		status, err := gw.QueryVoice(ctx, channelID, handle, source)
 		switch {
 		case err == nil && status == voice.StatusOK:
 			// 上次运行已部署完成:直接收尾(试听素材已随崩溃丢失,台账行
@@ -717,7 +850,7 @@ func (w *Worker) runVoice(parent context.Context, t Task) {
 	if handle == "" {
 		w.logger.Printf("canvastask: running %s (canvas %d, node %s, kind voice, attempt %d)",
 			t.ID, t.CanvasID, t.NodeID, t.Attempts)
-		res, err := w.gateway.CreateVoice(ctx, VoiceCreateRequest{
+		res, err := gw.CreateVoice(ctx, VoiceCreateRequest{
 			TargetModel: spec.TargetModel,
 			Mode:        spec.Mode,
 			ChannelID:   channelID,
@@ -757,7 +890,7 @@ func (w *Worker) runVoice(parent context.Context, t Task) {
 		case <-time.After(w.voicePollInterval):
 		}
 
-		status, err := w.gateway.QueryVoice(ctx, channelID, handle, source)
+		status, err := gw.QueryVoice(ctx, channelID, handle, source)
 		if err != nil {
 			// 一次轮询失败不是任务失败:暂态故障稍后再试;总时限兜底。
 			// 网关裁决的 4xx(渠道被删/句柄被旁路删除)才就地收尾。
@@ -837,7 +970,7 @@ func previewDataURI(res VoiceCreateResult) string {
 // contract (57 号票): 运行时读台账行(校验 status=OK,取钉定渠道与上游
 // 句柄 —— 提交到运行之间被删/审核翻转的任务在这里自然失败)→ 同步合成
 // → 产物转存 kind=audio 素材行 → FinalizeTtsSuccess 同事务收尾。
-func (w *Worker) runTts(parent context.Context, t Task) {
+func (w *Worker) runTts(parent context.Context, t Task, gw Gateway) {
 	ctx, cancel := context.WithTimeout(parent, w.taskTimeout)
 	defer cancel()
 	bookkeeping := context.WithoutCancel(parent)
@@ -871,7 +1004,7 @@ func (w *Worker) runTts(parent context.Context, t Task) {
 
 	w.logger.Printf("canvastask: running %s (canvas %d, node %s, kind tts, attempt %d)",
 		t.ID, t.CanvasID, t.NodeID, t.Attempts)
-	res, err := w.gateway.SynthesizeSpeech(ctx, SpeechRequest{
+	res, err := gw.SynthesizeSpeech(ctx, SpeechRequest{
 		Model:       v.TargetModel,
 		Voice:       v.VoiceID,
 		Text:        t.Prompt,
@@ -901,9 +1034,10 @@ func (w *Worker) runTts(parent context.Context, t Task) {
 }
 
 // archiveAudio is the audio twin of archive (57 号票):产物一律 kind=audio
-// 素材行,对象键按 canvases/ 档的 audio 扩展名归档(Transfer 按响应
-// Content-Type 定扩展,wav/m4a/mp3 各归其位)。storage 未配置时返回只带
-// 厂商临时地址的素材事实(约 24h 过期,旧行为兜底)。
+// 素材行,对象键按归属三态经 transferFor 归档(98 号票起自由任务的音频
+// 同落 agent/ 档;Transfer 按响应 Content-Type 定扩展,wav/m4a/mp3 各归
+// 其位)。storage 未配置时返回只带厂商临时地址的素材事实(约 24h 过期,
+// 旧行为兜底)。
 func (w *Worker) archiveAudio(ctx context.Context, t Task, url, prompt string) (*asset.Asset, error) {
 	if url == "" {
 		return nil, nil
@@ -920,7 +1054,7 @@ func (w *Worker) archiveAudio(ctx context.Context, t Task, url, prompt string) (
 	if w.storage == nil {
 		return a, nil
 	}
-	stored, err := asset.Transfer(ctx, w.storage, nil, t.CanvasID, t.ID, asset.KindAudio, url)
+	stored, err := w.transferFor(ctx, t, asset.KindAudio, url)
 	if err != nil {
 		return nil, err
 	}
@@ -945,8 +1079,10 @@ const musicMaxConsecutivePollErrors = 20
 // 终态(音乐生成普遍分钟级,真跑满 15min 极罕见;由网关时限兜底收尾,
 // worker 的续期轮询驱动它)。行上重试/重启恢复带句柄时不再重复提交 ——
 // 旧句柄继续轮询(与音色句柄续查同哲学:提交即计费,重复提交是双倍
-// 账);句柄已终态失败才就地重新提交。
-func (w *Worker) runMusic(parent context.Context, t Task) {
+// 账);句柄已终态失败才就地重新提交。gw 是按任务解析的网关(98 号票
+// 调用方付费):后台排空的续期轮询全程沿用同一个持有调用方 key 的值,
+// 登记表条目在 runner 返回后才释放,不影响已铸出的克隆。
+func (w *Worker) runMusic(parent context.Context, t Task, gw Gateway) {
 	ctx, cancel := context.WithTimeout(parent, w.musicTaskTimeout)
 	defer cancel()
 	bookkeeping := context.WithoutCancel(parent)
@@ -961,7 +1097,7 @@ func (w *Worker) runMusic(parent context.Context, t Task) {
 		// 途或查询暂态失败 → 续查(waitMusic 的失败容忍兜底)—— 提交即
 		// 计费,查询没成功就重提是双倍账;只有查询成功且句柄已终态失败/
 		// 取消才重走全新提交(重试口径)。
-		poll, err := w.gateway.PollMusic(ctx, handle)
+		poll, err := gw.PollMusic(ctx, handle)
 		switch {
 		case err == nil && poll.Status == string(StatusSucceeded):
 			w.finishMusic(bookkeeping, t, poll)
@@ -971,7 +1107,7 @@ func (w *Worker) runMusic(parent context.Context, t Task) {
 			w.logger.Printf("canvastask: stale music remote %s of %s terminal (%s), resubmitting",
 				handle, t.ID, poll.Status)
 		default:
-			w.waitMusic(ctx, bookkeeping, t, handle, source)
+			w.waitMusic(ctx, bookkeeping, t, handle, source, gw)
 			return
 		}
 	}
@@ -982,7 +1118,7 @@ func (w *Worker) runMusic(parent context.Context, t Task) {
 	// 缺省同义。翻唱参考(78 号票)同款纪律:audio_ref 列是提交时已解析
 	// 的地址,重提原样携带 —— 不带会把翻唱重提成了无参考的普通生成。
 	instrumental := t.Instrumental
-	ref, err := w.gateway.SubmitMusic(ctx, MusicRequest{
+	ref, err := gw.SubmitMusic(ctx, MusicRequest{
 		Model:         t.Model,
 		Prompt:        t.Prompt,
 		Source:        source,
@@ -1006,7 +1142,7 @@ func (w *Worker) runMusic(parent context.Context, t Task) {
 		return
 	}
 
-	w.waitMusic(ctx, bookkeeping, t, ref.TaskID, source)
+	w.waitMusic(ctx, bookkeeping, t, ref.TaskID, source, gw)
 }
 
 // waitMusic is runMusic's poll loop: poll the gateway until a terminal
@@ -1014,7 +1150,7 @@ func (w *Worker) runMusic(parent context.Context, t Task) {
 // itself stays reachable (它的计费时限是终态的保证)。连续轮询失败超过
 // 容忍即就地失败(网关不可达时不能无限占用槽位);超时且最后一拍健康
 // 则续期一轮 —— 网关的计费时限(30min)必然在两轮时限内给出终态。
-func (w *Worker) waitMusic(ctx context.Context, bookkeeping context.Context, t Task, handle, source string) {
+func (w *Worker) waitMusic(ctx context.Context, bookkeeping context.Context, t Task, handle, source string, gw Gateway) {
 	for phase := 0; ; phase++ {
 		if phase > 0 {
 			// 续期轮:上一轮 deadline 到点但网关仍健康可达 —— 新开一个
@@ -1039,7 +1175,7 @@ func (w *Worker) waitMusic(ctx context.Context, bookkeeping context.Context, t T
 			case <-time.After(w.musicPollInterval):
 			}
 
-			poll, err := w.gateway.PollMusic(ctx, handle)
+			poll, err := gw.PollMusic(ctx, handle)
 			if err != nil {
 				consecutiveErrors++
 				w.logger.Printf("canvastask: poll music %s (remote %s): %v", t.ID, handle, err)
@@ -1111,7 +1247,7 @@ func (w *Worker) finishMusic(ctx context.Context, t Task, poll MusicPoll) {
 // 预扣-结清。窗口有界:网关同步面在 adaptor 预算(3min,含换道候选)内
 // 必然给出终态,挂死的请求按 504 全额退款,不存在无限占用;这与 tts 的
 // 同款取舍(重跑优于丢产物),注释留痕不改变行为。
-func (w *Worker) runSfx(parent context.Context, t Task) {
+func (w *Worker) runSfx(parent context.Context, t Task, gw Gateway) {
 	ctx, cancel := context.WithTimeout(parent, w.sfxTaskTimeout)
 	defer cancel()
 	bookkeeping := context.WithoutCancel(parent)
@@ -1127,7 +1263,7 @@ func (w *Worker) runSfx(parent context.Context, t Task) {
 
 	w.logger.Printf("canvastask: running %s (canvas %d, node %s, kind sfx, attempt %d)",
 		t.ID, t.CanvasID, t.NodeID, t.Attempts)
-	res, err := w.gateway.CreateSfx(ctx, SfxRequest{
+	res, err := gw.CreateSfx(ctx, SfxRequest{
 		Model:   t.Model,
 		Text:    t.Prompt,
 		Seconds: t.Seconds,
