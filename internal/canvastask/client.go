@@ -35,6 +35,16 @@ func NewClient(baseURL, key string) *Client {
 	}
 }
 
+// WithKey returns a clone that calls the gateway as another key(98 号票
+// 调用方付费):Agent 面的任务带调用方自己的 key 上送,上游调用的预扣/
+// 结算/退款于是记在调用方额度上,而不是服务级 key 池。共用同一个 HTTP
+// client 与 BaseURL,只有 Bearer 换了人。
+func (c *Client) WithKey(key string) *Client {
+	clone := *c
+	clone.Key = key
+	return &clone
+}
+
 // ImageRequest is one text-to-image generation the worker submits.
 // Source is the canvas origin mark (X-InfiniteChance-Source 值). Background
 // (37 号票)是透明背景请求:非空只可能是 "transparent",落 generations
