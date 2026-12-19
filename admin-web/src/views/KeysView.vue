@@ -33,6 +33,7 @@ import {
 } from '@infinitechance/api';
 
 import { authErrorMessage, useAuth } from '../auth';
+import { useAgentToggle } from './keysAgentToggle';
 
 const auth = useAuth();
 
@@ -61,9 +62,6 @@ const logTarget = ref<ApiKeyRecord | null>(null);
 const logEntries = ref<QuotaEntry[]>([]);
 const logLoading = ref(false);
 const logError = ref('');
-
-// ---- Agent 面开关(98 号票):正在翻转中的行 id,防并发点击 ----
-const agentTogglingId = ref<number | null>(null);
 
 const statusLabel: Record<string, string> = {
   active: '有效',
@@ -181,22 +179,17 @@ function revoke(key: ApiKeyRecord): void {
 
 // ---- Agent 面开关(98 号票)----
 
-// 开关是轻请求:原地先翻状态更跟手,失败回滚该行并 toast,不整表刷新。
-// 已吊销/已过期的 key 照常可翻——开关只是许可,可用性由状态裁决(与服务端一致)。
+// 乐观更新 / 失败回滚 / 忙时忽略在 useAgentToggle(有单测);这里只接
+// Switch 的 loading 与 @change,并把回滚后的错误提示出来。
+const { togglingId: agentTogglingId, toggle: toggleAgentRow } = useAgentToggle(keys, (id, enabled) =>
+  auth.client.updateApiKeyAgent(id, enabled),
+);
+
 async function toggleAgent(key: ApiKeyRecord, enabled: boolean): Promise<void> {
-  if (agentTogglingId.value !== null) {
-    return;
-  }
-  agentTogglingId.value = key.id;
-  keys.value = keys.value.map((k) => (k.id === key.id ? { ...k, agent_enabled: enabled } : k));
   try {
-    const updated = await auth.client.updateApiKeyAgent(key.id, enabled);
-    keys.value = keys.value.map((k) => (k.id === updated.id ? updated : k));
+    await toggleAgentRow(key, enabled);
   } catch (e) {
-    keys.value = keys.value.map((k) => (k.id === key.id ? key : k));
     message.error(authErrorMessage(e));
-  } finally {
-    agentTogglingId.value = null;
   }
 }
 
