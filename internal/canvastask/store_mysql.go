@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS canvas_tasks (
 	canvas_id      BIGINT UNSIGNED NOT NULL,
 	node_id        VARCHAR(128) NOT NULL,
 	ip_id          BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	payer_key_id   BIGINT UNSIGNED NOT NULL DEFAULT 0,
 	kind           VARCHAR(16)  NOT NULL,
 	prompt         TEXT         NOT NULL,
 	model          VARCHAR(200) NOT NULL,
@@ -78,6 +79,11 @@ var migrations = []struct{ column, ddl string }{
 	// 70 号票的无画布任务:ip_id 缺省 0 = 画布任务,存量行不回填(归属
 	// 照旧查画布),只有 canvas_id=0 的任务行消费本列。
 	{"ip_id", "ALTER TABLE canvas_tasks ADD COLUMN ip_id BIGINT UNSIGNED NOT NULL DEFAULT 0"},
+	// 98 号票的调用方付费:payer_key_id 缺省 0 = 界面任务(服务级 key 池),
+	// 存量行零迁移即保语义;>0 = agent 任务,worker 按调用方凭据发上游调用,
+	// 预扣/结算/退款记调用方额度。明文 key 不落库(API key 只存哈希),列只
+	// 记 key id 供审计与 Agent 面按调用方收窄任务读。
+	{"payer_key_id", "ALTER TABLE canvas_tasks ADD COLUMN payer_key_id BIGINT UNSIGNED NOT NULL DEFAULT 0"},
 	// 78 号票的翻唱参考:NULL = 普通音乐/歌曲任务,存量行零迁移。
 	{"audio_ref", "ALTER TABLE canvas_tasks ADD COLUMN audio_ref MEDIUMTEXT NULL"},
 	// 80 号票的旋律保持强度:NULL = 未携带走上游缺省,存量行零迁移
@@ -112,7 +118,7 @@ func (s *MySQLStore) EnsureSchema(ctx context.Context) error {
 	return nil
 }
 
-const taskColumns = `id, canvas_id, node_id, ip_id, kind, prompt, model, size, ratio, background, scene_type, seconds,
+const taskColumns = `id, canvas_id, node_id, ip_id, payer_key_id, kind, prompt, model, size, ratio, background, scene_type, seconds,
 		lyrics, instrumental, audio_ref, cover_strength, image_ref, image_refs, video_refs, status, attempts, error, asset_id, image_url, video_url,
 		remote_task_id, voice_spec, created_at, updated_at`
 
@@ -121,9 +127,9 @@ func (s *MySQLStore) Create(ctx context.Context, t Task) (Task, error) {
 		t.Status = StatusQueued
 	}
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO canvas_tasks (id, canvas_id, node_id, ip_id, kind, prompt, model, size, ratio, background, scene_type, seconds, lyrics, instrumental, audio_ref, cover_strength, image_ref, image_refs, video_refs, voice_spec, status)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.CanvasID, t.NodeID, t.IPID, t.Kind, t.Prompt, t.Model, t.Size, t.Ratio, t.Background, t.SceneType,
+		`INSERT INTO canvas_tasks (id, canvas_id, node_id, ip_id, payer_key_id, kind, prompt, model, size, ratio, background, scene_type, seconds, lyrics, instrumental, audio_ref, cover_strength, image_ref, image_refs, video_refs, voice_spec, status)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.CanvasID, t.NodeID, t.IPID, t.PayerKeyID, t.Kind, t.Prompt, t.Model, t.Size, t.Ratio, t.Background, t.SceneType,
 		t.Seconds, t.Lyrics, t.Instrumental, t.AudioRef, coverStrengthOrNull(t.CoverStrength), t.ImageRef, encodeImageRefs(t.ImageRefs), encodeVideoRefs(t.VideoRefs),
 		encodeVoiceSpec(t.VoiceSpec), t.Status)
 	if err != nil {
@@ -146,6 +152,34 @@ func (s *MySQLStore) ListByCanvas(ctx context.Context, canvasID int64, limit int
 		`SELECT `+taskColumns+` FROM canvas_tasks WHERE canvas_id = ?
 		 ORDER BY created_at DESC, id DESC LIMIT ?`,
 		canvasID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Task
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ListByPayer answers one API key's paid tasks (98 号票 Agent 面), newest
+// first —— Agent 面的任务读/列表按 payer_key_id 等于调用方收窄(界面任务
+// 不经此面);keyID <= 0(界面任务没有付费 key 维度)恒回空切片、不发查询。
+// 无专用索引:表小,付费 key 维度走全表筛(98 号票裁量;量级上来再补)。
+func (s *MySQLStore) ListByPayer(ctx context.Context, keyID int64, limit int) ([]Task, error) {
+	if keyID <= 0 {
+		return []Task{}, nil
+	}
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT `+taskColumns+` FROM canvas_tasks WHERE payer_key_id = ?
+		 ORDER BY created_at DESC, id DESC LIMIT ?`,
+		keyID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -645,7 +679,7 @@ func scanTask(row rowScanner) (Task, error) {
 	var errMsg, imageURL, videoURL, imageRef, imageRefs, videoRefs, voiceSpec, lyrics, audioRef sql.NullString
 	var assetID sql.NullInt64
 	var coverStrength sql.NullFloat64
-	if err := row.Scan(&t.ID, &t.CanvasID, &t.NodeID, &t.IPID, &t.Kind, &t.Prompt, &t.Model,
+	if err := row.Scan(&t.ID, &t.CanvasID, &t.NodeID, &t.IPID, &t.PayerKeyID, &t.Kind, &t.Prompt, &t.Model,
 		&t.Size, &t.Ratio, &t.Background, &t.SceneType, &t.Seconds, &lyrics, &t.Instrumental, &audioRef, &coverStrength, &imageRef, &imageRefs, &videoRefs, &t.Status, &t.Attempts, &errMsg, &assetID,
 		&imageURL, &videoURL, &t.RemoteTaskID, &voiceSpec, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return Task{}, err

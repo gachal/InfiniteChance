@@ -205,9 +205,11 @@ type Task struct {
 	NodeID    string
 	IPID      int64 // 无画布任务的 IP 归属(70 号票);画布任务恒 0
 	// PayerKeyID 是提交方付费 key 的 id(98 号票 Agent 面):0 = 界面任务,
-	// 走服务级 key 池;>0 = agent 任务,worker 按调用方凭据选择上游调用
-	// (WP-D 落列与 gatewayFor)。提交时由 Submit/SubmitSheet 盖章,仅进程
-	// 内事实 —— store 与双方言列归 WP-D,本文件不动。
+	// 走服务级 key 池;>0 = agent 任务,worker 经 gatewayFor 按调用方凭据发
+	// 上游调用(预扣/结算/退款记调用方额度)。提交时由 Submit/SubmitSheet
+	// 盖章,随 payer_key_id 列落库 —— 但明文 key 只活在进程内登记表
+	// (canvastask.Payers):不落盘、不进日志,服务重启即失,在途 agent
+	// 任务由 worker 按「调用方 key 不可用」失败收尾(裁量与注记第一条)。
 	PayerKeyID int64
 	Kind       string
 	Prompt       string
@@ -305,6 +307,12 @@ type Store interface {
 	// ListByIP returns the IP's canvas-free tasks (70 号票无画布任务),
 	// newest first, capped at limit —— 抽屉对话框轮询与兜底枚举的读路径。
 	ListByIP(ctx context.Context, ipID int64, limit int) ([]Task, error)
+	// ListByPayer returns the tasks paid by one API key (98 号票 Agent 面):
+	// newest first, capped at limit —— Agent 面的任务读/列表按 payer_key_id
+	// 等于调用方收窄(界面任务不经此面)。keyID <= 0(界面任务没有付费 key
+	// 维度)恒回空切片、不发查询。无专用索引:表小,付费 key 维度走全表筛
+	// (98 号票裁量;量级上来再补索引)。
+	ListByPayer(ctx context.Context, keyID int64, limit int) ([]Task, error)
 	// Claim atomically moves one queued task (FIFO) to running and bumps its
 	// attempt counter; ErrNotFound when the queue is empty.
 	Claim(ctx context.Context) (Task, error)

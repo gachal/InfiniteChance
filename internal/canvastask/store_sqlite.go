@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS canvas_tasks (
 	canvas_id      INTEGER NOT NULL,
 	node_id        TEXT    NOT NULL,
 	ip_id          INTEGER NOT NULL DEFAULT 0,
+	payer_key_id   INTEGER NOT NULL DEFAULT 0,
 	kind           TEXT    NOT NULL,
 	prompt         TEXT    NOT NULL,
 	model          TEXT    NOT NULL,
@@ -92,6 +93,12 @@ var sqliteMigrations = []struct{ column, ddl string }{
 	// 70 号票的无画布任务:ip_id 缺省 0 = 画布任务,存量行不回填,与
 	// MySQL 侧同一条幂等 ALTER 路。
 	{"ip_id", "ALTER TABLE canvas_tasks ADD COLUMN ip_id INTEGER NOT NULL DEFAULT 0"},
+	// 98 号票的调用方付费:payer_key_id 缺省 0 = 界面任务(服务级 key 池),
+	// 存量行零迁移即保语义;>0 = agent 任务,worker 按调用方凭据发上游调用。
+	// 明文 key 不落库(只存哈希),列只记 key id 供审计与 Agent 面按调用方
+	// 收窄任务读。落点纪律同 audio_ref(48 号票教训:列不被索引引用,新装
+	// 库随建表 DDL 先于索引存在,存量库走迁移循环)。
+	{"payer_key_id", "ALTER TABLE canvas_tasks ADD COLUMN payer_key_id INTEGER NOT NULL DEFAULT 0"},
 	// 78 号票的翻唱参考:NULL = 普通音乐/歌曲任务,存量行零迁移(SQLite
 	// 加列先于索引建 —— EnsureSchema 的 ALTER 循环在两条索引之后,列已在
 	// 建表 DDL 内,存量库走迁移,与 62 号票同序)。
@@ -153,9 +160,9 @@ func (s *SQLiteStore) Create(ctx context.Context, t Task) (Task, error) {
 	}
 	now := sqlitedb.FormatTime(time.Now())
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO canvas_tasks (id, canvas_id, node_id, ip_id, kind, prompt, model, size, ratio, background, scene_type, seconds, lyrics, instrumental, audio_ref, cover_strength, image_ref, image_refs, video_refs, voice_spec, status, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.CanvasID, t.NodeID, t.IPID, t.Kind, t.Prompt, t.Model, t.Size, t.Ratio, t.Background, t.SceneType,
+		`INSERT INTO canvas_tasks (id, canvas_id, node_id, ip_id, payer_key_id, kind, prompt, model, size, ratio, background, scene_type, seconds, lyrics, instrumental, audio_ref, cover_strength, image_ref, image_refs, video_refs, voice_spec, status, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.CanvasID, t.NodeID, t.IPID, t.PayerKeyID, t.Kind, t.Prompt, t.Model, t.Size, t.Ratio, t.Background, t.SceneType,
 		t.Seconds, t.Lyrics, t.Instrumental, t.AudioRef, coverStrengthOrNull(t.CoverStrength), t.ImageRef, encodeImageRefs(t.ImageRefs), encodeVideoRefs(t.VideoRefs),
 		encodeVoiceSpec(t.VoiceSpec), t.Status, now, now)
 	if err != nil {
@@ -201,6 +208,35 @@ func (s *SQLiteStore) ListByIP(ctx context.Context, ipID int64, limit int) ([]Ta
 		`SELECT `+taskColumns+` FROM canvas_tasks WHERE ip_id = ? AND canvas_id = 0
 		 ORDER BY created_at DESC, id DESC LIMIT ?`,
 		ipID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Task
+	for rows.Next() {
+		t, err := scanSQLiteTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ListByPayer answers one API key's paid tasks (98 号票 Agent 面), newest
+// first —— Agent 面的任务读/列表按 payer_key_id 等于调用方收窄(界面任务
+// 不经此面);keyID <= 0(界面任务没有付费 key 维度)恒回空切片、不发查询。
+// 与 MySQL 版同构,仅列表来源不同。无专用索引:表小,付费 key 维度走全表筛
+// (98 号票裁量;量级上来再补)。
+func (s *SQLiteStore) ListByPayer(ctx context.Context, keyID int64, limit int) ([]Task, error) {
+	if keyID <= 0 {
+		return []Task{}, nil
+	}
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT `+taskColumns+` FROM canvas_tasks WHERE payer_key_id = ?
+		 ORDER BY created_at DESC, id DESC LIMIT ?`,
+		keyID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -646,7 +682,7 @@ func scanSQLiteTask(row rowScanner) (Task, error) {
 	var createdAt, updatedAt string
 	var assetID sql.NullInt64
 	var coverStrength sql.NullFloat64
-	if err := row.Scan(&t.ID, &t.CanvasID, &t.NodeID, &t.IPID, &t.Kind, &t.Prompt, &t.Model,
+	if err := row.Scan(&t.ID, &t.CanvasID, &t.NodeID, &t.IPID, &t.PayerKeyID, &t.Kind, &t.Prompt, &t.Model,
 		&t.Size, &t.Ratio, &t.Background, &t.SceneType, &t.Seconds, &lyrics, &t.Instrumental, &audioRef, &coverStrength, &imageRef, &imageRefs, &videoRefs, &t.Status, &t.Attempts, &errMsg, &assetID,
 		&imageURL, &videoURL, &t.RemoteTaskID, &voiceSpec, &createdAt, &updatedAt); err != nil {
 		return Task{}, err
