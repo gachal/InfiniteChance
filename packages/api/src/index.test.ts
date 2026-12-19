@@ -313,6 +313,7 @@ describe('ApiClient keys', () => {
     prefix: 'sk-abcd1234',
     quota_usd: 12.5,
     status: 'active',
+    agent_enabled: false,
     expires_at: null,
     revoked_at: null,
     created_at: '2026-09-02T12:00:00Z',
@@ -331,6 +332,21 @@ describe('ApiClient keys', () => {
     expect(url).toBe('/api/admin/keys')
     expect((init as RequestInit).body).toBe(
       JSON.stringify({ name: 'canvas-service', initial_quota_usd: 10 }),
+    )
+  })
+
+  it('createKey forwards the agent_enabled opt-in flag (98 号票)', async () => {
+    const created: CreatedApiKey = { ...key, agent_enabled: true, key: 'sk-agent-capable' }
+    const fetchImpl = stubFetch(201, created)
+    const client = clientWithBase(fetchImpl)
+
+    await expect(
+      client.createKey({ name: 'canvas-service', agent_enabled: true }),
+    ).resolves.toEqual(created)
+    const [url, init] = fetchImpl.mock.calls[0]
+    expect(url).toBe('/api/admin/keys')
+    expect((init as RequestInit).body).toBe(
+      JSON.stringify({ name: 'canvas-service', agent_enabled: true }),
     )
   })
 
@@ -362,6 +378,18 @@ describe('ApiClient keys', () => {
     const [url, init] = fetchImpl.mock.calls[0]
     expect(url).toBe('/api/admin/keys/5/topup')
     expect((init as RequestInit).body).toBe(JSON.stringify({ amount_usd: 2.5 }))
+  })
+
+  it('updateApiKeyAgent PUTs the enabled flag and returns the refreshed key (98 号票)', async () => {
+    const flipped = { ...key, agent_enabled: true }
+    const fetchImpl = stubFetch(200, flipped)
+    const client = clientWithBase(fetchImpl)
+
+    await expect(client.updateApiKeyAgent(5, true)).resolves.toEqual(flipped)
+    const [url, init] = fetchImpl.mock.calls[0]
+    expect(url).toBe('/api/admin/keys/5/agent')
+    expect((init as RequestInit).method).toBe('PUT')
+    expect((init as RequestInit).body).toBe(JSON.stringify({ enabled: true }))
   })
 
   it('keyQuotaLog unwraps the ledger entries, newest first', async () => {

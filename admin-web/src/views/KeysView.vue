@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// API Key 管理:创建(完整值仅显示一次)、吊销、过期、手工充值与额度流水,
-// antd 重写(36 号票)。微人民币不变量在服务端,前端只过人类人民币数字。
+// API Key 管理:创建(完整值仅显示一次)、吊销、过期、手工充值与额度流水、
+// Agent 面作用域开关(98 号票),antd 重写(36 号票)。微人民币不变量在
+// 服务端,前端只过人类人民币数字。
 import { computed, onMounted, reactive, ref } from 'vue';
 
 import { Page } from '@vben/common-ui';
@@ -8,6 +9,7 @@ import { Page } from '@vben/common-ui';
 import {
   Alert,
   Button,
+  Checkbox,
   DatePicker,
   Drawer,
   Form,
@@ -16,6 +18,7 @@ import {
   InputNumber,
   Modal,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
@@ -41,7 +44,12 @@ const error = ref('');
 const createOpen = ref(false);
 const saving = ref(false);
 const formError = ref('');
-const formState = reactive({ expiresAt: '', initialQuota: undefined as number | undefined, name: '' });
+const formState = reactive({
+  agentEnabled: false,
+  expiresAt: '',
+  initialQuota: undefined as number | undefined,
+  name: '',
+});
 const createdKey = ref<CreatedApiKey | null>(null);
 
 // ---- 充值与流水 ----
@@ -53,6 +61,9 @@ const logTarget = ref<ApiKeyRecord | null>(null);
 const logEntries = ref<QuotaEntry[]>([]);
 const logLoading = ref(false);
 const logError = ref('');
+
+// ---- Agent 面开关(98 号票):正在翻转中的行 id,防并发点击 ----
+const agentTogglingId = ref<number | null>(null);
 
 const statusLabel: Record<string, string> = {
   active: '有效',
@@ -70,6 +81,7 @@ const columns = [
   { key: 'name', title: '名称' },
   { dataIndex: 'prefix', key: 'prefix', title: 'Key', width: 130 },
   { dataIndex: 'quota_cny', key: 'quota_cny', title: '余额', width: 130 },
+  { dataIndex: 'agent_enabled', key: 'agent_enabled', title: 'Agent 面', width: 150 },
   { key: 'expires_at', title: '过期时间', width: 180 },
   { key: 'created_at', title: '创建时间', width: 180 },
   { key: 'actions', title: '操作', width: 200 },
@@ -100,7 +112,7 @@ onMounted(() => void refresh());
 
 function openCreate(): void {
   createdKey.value = null;
-  Object.assign(formState, { expiresAt: '', initialQuota: undefined, name: '' });
+  Object.assign(formState, { agentEnabled: false, expiresAt: '', initialQuota: undefined, name: '' });
   formError.value = '';
   createOpen.value = true;
 }
@@ -121,7 +133,12 @@ async function submit(): Promise<void> {
   saving.value = true;
   formError.value = '';
   try {
-    const input: { expires_at?: string; initial_quota_cny?: number; name: string } = {
+    const input: {
+      agent_enabled?: boolean;
+      expires_at?: string;
+      initial_quota_cny?: number;
+      name: string;
+    } = {
       name: formState.name.trim(),
     };
     if (formState.expiresAt !== '') {
@@ -129,6 +146,9 @@ async function submit(): Promise<void> {
     }
     if (formState.initialQuota !== undefined) {
       input.initial_quota_cny = formState.initialQuota;
+    }
+    if (formState.agentEnabled) {
+      input.agent_enabled = true;
     }
     createdKey.value = await auth.client.createKey(input);
     await refresh();
@@ -157,6 +177,27 @@ function revoke(key: ApiKeyRecord): void {
       }
     },
   });
+}
+
+// ---- Agent 面开关(98 号票)----
+
+// 开关是轻请求:原地先翻状态更跟手,失败回滚该行并 toast,不整表刷新。
+// 已吊销/已过期的 key 照常可翻——开关只是许可,可用性由状态裁决(与服务端一致)。
+async function toggleAgent(key: ApiKeyRecord, enabled: boolean): Promise<void> {
+  if (agentTogglingId.value !== null) {
+    return;
+  }
+  agentTogglingId.value = key.id;
+  keys.value = keys.value.map((k) => (k.id === key.id ? { ...k, agent_enabled: enabled } : k));
+  try {
+    const updated = await auth.client.updateApiKeyAgent(key.id, enabled);
+    keys.value = keys.value.map((k) => (k.id === updated.id ? updated : k));
+  } catch (e) {
+    keys.value = keys.value.map((k) => (k.id === key.id ? key : k));
+    message.error(authErrorMessage(e));
+  } finally {
+    agentTogglingId.value = null;
+  }
 }
 
 // ---- 充值 ----
@@ -281,6 +322,23 @@ const formHint = computed(() =>
             <span class="font-medium">{{ formatCNY(record.quota_cny) }}</span>
           </template>
 
+          <template v-else-if="column.key === 'agent_enabled'">
+            <Space :size="8">
+              <Tag
+                v-if="record.agent_enabled"
+                color="processing"
+              >
+                Agent
+              </Tag>
+              <Switch
+                size="small"
+                :checked="record.agent_enabled"
+                :loading="agentTogglingId === record.id"
+                @change="(checked) => toggleAgent(record as ApiKeyRecord, checked === true)"
+              />
+            </Space>
+          </template>
+
           <template v-else-if="column.key === 'expires_at'">
             {{ formatTime(record.expires_at) }}
           </template>
@@ -381,6 +439,15 @@ const formHint = computed(() =>
             :step="0.01"
             placeholder="0.00"
           />
+        </FormItem>
+        <FormItem>
+          <Space align="center">
+            <Checkbox v-model:checked="formState.agentEnabled" />
+            <span>允许 agent 面</span>
+          </Space>
+          <p class="mb-0 text-neutral-500">
+            这把 key 可以调用画布服务的 Agent 面(/agent/v1 与 /mcp),生成费用记在本 key 的额度上。
+          </p>
         </FormItem>
         <p class="mb-0 text-neutral-500">
           {{ formHint }}
