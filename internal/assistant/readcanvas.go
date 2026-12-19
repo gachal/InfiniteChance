@@ -72,9 +72,62 @@ func (t readCanvasTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if t.deps.Canvases == nil {
 		return "", nil, fmt.Errorf("画布存储未装配,无法读取画布结构")
 	}
-	cv, err := t.deps.Canvases.Get(ctx, scope.CanvasID)
+	ov, err := ReadCanvas(ctx, t.deps.Canvases, scope.CanvasID)
 	if err != nil {
-		return "", nil, fmt.Errorf("读取画布失败:%w", err)
+		return "", nil, err
+	}
+	payload, err := json.Marshal(ov)
+	if err != nil {
+		return "", nil, err
+	}
+	edgeTitles := make([]string, 0, len(ov.Edges))
+	for _, e := range ov.Edges {
+		edgeTitles = append(edgeTitles, fmt.Sprintf("%s→%s", e.Source, e.Target))
+	}
+	summary := fmt.Sprintf("画布上有 %d 个节点、%d 条边:%s", ov.NodeCount, len(ov.Edges), strings.Join(edgeTitles, "、"))
+	if summary == fmt.Sprintf("画布上有 %d 个节点、%d 条边:", ov.NodeCount, len(ov.Edges)) {
+		summary = "画布是空的:没有节点与连线"
+	}
+	if ov.Truncated {
+		summary += fmt.Sprintf("(节点清单只展开前 %d 个)", readCanvasMaxNodes)
+	}
+	return summary, payload, nil
+}
+
+// CanvasNode / CanvasEdge / CanvasOverview 是 ReadCanvas 的结构化结果:字段
+// 名即 JSON 键,与 read_canvas 工具的 payload 同形(98 号票 Agent 面的
+// read_canvas 工具直接复用这一份解析,不另写一套)。
+type CanvasNode struct {
+	ID      string  `json:"id"`
+	Type    string  `json:"type"`
+	Title   string  `json:"title,omitempty"`
+	Prompt  string  `json:"prompt,omitempty"`
+	Text    string  `json:"text,omitempty"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	CutMore bool    `json:"summary_truncated,omitempty"`
+}
+
+type CanvasEdge struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
+type CanvasOverview struct {
+	Nodes     []CanvasNode `json:"nodes"`
+	Edges     []CanvasEdge `json:"edges"`
+	NodeCount int          `json:"node_count"`
+	Truncated bool         `json:"truncated"`
+}
+
+// ReadCanvas 按编辑器 snapshot 形状只读解析一张画布:节点清单(单节点内容
+// 摘要 ≤ readCanvasSummaryRunes、清单 ≤ readCanvasMaxNodes)与全部连线。
+// 大画布防 prompt 爆炸的护栏在这里,不在调用方。
+func ReadCanvas(ctx context.Context, getter promptgen.CanvasGetter, canvasID int64) (CanvasOverview, error) {
+	cv, err := getter.Get(ctx, canvasID)
+	if err != nil {
+		return CanvasOverview{}, fmt.Errorf("读取画布失败:%w", err)
 	}
 	var doc struct {
 		Nodes []canvasGraphNode `json:"nodes"`
@@ -82,7 +135,7 @@ func (t readCanvasTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	}
 	if len(cv.Graph) > 0 {
 		if err := json.Unmarshal(cv.Graph, &doc); err != nil {
-			return "", nil, fmt.Errorf("画布图不是可解析的 JSON:%w", err)
+			return CanvasOverview{}, fmt.Errorf("画布图不是可解析的 JSON:%w", err)
 		}
 	}
 
@@ -92,19 +145,9 @@ func (t readCanvasTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		listed = doc.Nodes[:readCanvasMaxNodes]
 	}
 
-	type nodeRow struct {
-		ID      string  `json:"id"`
-		Type    string  `json:"type"`
-		Title   string  `json:"title,omitempty"`
-		Prompt  string  `json:"prompt,omitempty"`
-		Text    string  `json:"text,omitempty"`
-		X       float64 `json:"x"`
-		Y       float64 `json:"y"`
-		CutMore bool    `json:"summary_truncated,omitempty"`
-	}
-	rows := make([]nodeRow, 0, len(listed))
+	rows := make([]CanvasNode, 0, len(listed))
 	for _, n := range listed {
-		row := nodeRow{ID: n.ID, Type: n.Type, X: n.Position.X, Y: n.Position.Y}
+		row := CanvasNode{ID: n.ID, Type: n.Type, X: n.Position.X, Y: n.Position.Y}
 		if n.Data.Title != nil {
 			row.Title, row.CutMore = summarize(n.Data.Title, row.CutMore)
 		}
@@ -117,30 +160,11 @@ func (t readCanvasTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		rows = append(rows, row)
 	}
 
-	edges := make([]map[string]any, 0, len(doc.Edges))
-	edgeTitles := make([]string, 0, len(doc.Edges))
+	edges := make([]CanvasEdge, 0, len(doc.Edges))
 	for _, e := range doc.Edges {
-		edges = append(edges, map[string]any{"id": e.ID, "source": e.Source, "target": e.Target})
-		edgeTitles = append(edgeTitles, fmt.Sprintf("%s→%s", e.Source, e.Target))
+		edges = append(edges, CanvasEdge{ID: e.ID, Source: e.Source, Target: e.Target})
 	}
-
-	payload, err := json.Marshal(map[string]any{
-		"nodes":      rows,
-		"edges":      edges,
-		"node_count": len(doc.Nodes),
-		"truncated":  truncated,
-	})
-	if err != nil {
-		return "", nil, err
-	}
-	summary := fmt.Sprintf("画布上有 %d 个节点、%d 条边:%s", len(doc.Nodes), len(doc.Edges), strings.Join(edgeTitles, "、"))
-	if summary == fmt.Sprintf("画布上有 %d 个节点、%d 条边:", len(doc.Nodes), len(doc.Edges)) {
-		summary = "画布是空的:没有节点与连线"
-	}
-	if truncated {
-		summary += fmt.Sprintf("(节点清单只展开前 %d 个)", readCanvasMaxNodes)
-	}
-	return summary, payload, nil
+	return CanvasOverview{Nodes: rows, Edges: edges, NodeCount: len(doc.Nodes), Truncated: truncated}, nil
 }
 
 // summarize 截断一个内容字段到 readCanvasSummaryRunes rune,截过置位
