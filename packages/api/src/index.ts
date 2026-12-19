@@ -101,6 +101,8 @@ export interface ApiKeyRecord {
   prefix: string
   quota_usd: number
   status: ApiKeyStatus
+  /** Agent 面作用域开关(98 号票):true = 这把 key 另可调画布服务的 /agent/v1 与 /mcp。 */
+  agent_enabled: boolean
   expires_at: string | null
   revoked_at: string | null
   created_at: string
@@ -117,6 +119,8 @@ export interface ApiKeyInput {
   /** RFC3339;缺省 = 永不过期。 */
   expires_at?: string
   initial_quota_usd?: number
+  /** 开通 Agent 面(98 号票);缺省 false = 只能走 /v1。 */
+  agent_enabled?: boolean
 }
 
 /** One quota ledger row: what changed, the balance right after, and why. */
@@ -1395,6 +1399,14 @@ export class ApiClient {
     return this.request<ApiKeyRecord>(`/admin/keys/${id}/topup`, {
       method: 'POST',
       body: { amount_usd: amountUsd },
+    })
+  }
+
+  /** 翻转 Agent 面作用域开关(98 号票);已吊销/已过期的 key 照常可改。 */
+  updateApiKeyAgent(id: number, enabled: boolean): Promise<ApiKeyRecord> {
+    return this.request<ApiKeyRecord>(`/admin/keys/${id}/agent`, {
+      method: 'PUT',
+      body: { enabled },
     })
   }
 
