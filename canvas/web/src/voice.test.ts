@@ -6,6 +6,7 @@ import {
   billableChars,
   estimateSpeechCNY,
   fmtCNY,
+  speechPriceLabel,
   validateSampleFile,
   validateSpeechForm,
   validateVoiceForm,
@@ -123,11 +124,41 @@ describe('billableChars / estimateSpeechCNY', () => {
     expect(estimateSpeechCNY('', undefined, price)).toBe(0)
   })
 
-  it('returns null without a character-track price', () => {
+  it('returns null without a speech-track price', () => {
     expect(estimateSpeechCNY('你好', undefined, undefined)).toBeNull()
     expect(
       estimateSpeechCNY('你好', undefined, { unit: 'call', cny_per_call: 0.01 }),
     ).toBeNull()
+  })
+
+  it('estimates the token track as an upper bound (99 号票,与服务端 audiotoken.go 同源)', () => {
+    const price: ModelPriceSummary = {
+      unit: 'token',
+      ratio: 1,
+      input_cny_per_mtokens: 1.5,
+      output_cny_per_mtokens: 12,
+    }
+    // 「你好」:输入 2×2 = 4 token × 1.5 + 输出 2×6 = 12 token × 12 = 6 + 144 = 150 微元。
+    expect(estimateSpeechCNY('你好', undefined, price)).toBe(0.00015)
+    // 指令计入输入估算、不计输出(指令不发声):输入 2×5 = 10 × 1.5 + 144 = 159 微元。
+    expect(estimateSpeechCNY('你好', '带笑意', price)).toBe(0.000159)
+    expect(estimateSpeechCNY('', undefined, price)).toBe(0)
+    // 倍率随行(与 composerPanel 的 token 估算同形)。
+    expect(estimateSpeechCNY('你好', undefined, { ...price, ratio: 2 })).toBe(0.0003)
+  })
+})
+
+describe('speechPriceLabel', () => {
+  it('labels the character track per 10k chars and the token track per million tokens', () => {
+    expect(speechPriceLabel({ unit: 'character', cny_per_10k_chars: 1.4 })).toBe('¥1.4/万字符')
+    expect(
+      speechPriceLabel({ unit: 'token', ratio: 1, input_cny_per_mtokens: 1.5, output_cny_per_mtokens: 12 }),
+    ).toBe('输入 ¥1.5 / 输出 ¥12 每百万 token')
+  })
+
+  it('returns null without a speech-track price', () => {
+    expect(speechPriceLabel(undefined)).toBeNull()
+    expect(speechPriceLabel({ unit: 'call', cny_per_call: 0.01 })).toBeNull()
   })
 })
 

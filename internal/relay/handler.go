@@ -183,11 +183,12 @@ func SourceFrom(c *gin.Context) string {
 
 // settle closes out a delivered request: settles the ledger to the actual
 // charge (多退少补:delta = 预扣 − 实际,正数退回、负数补扣;零差额不动账)
-// and records the row. fill stamps the billed quantity into the trail. The
+// and records the row. fill stamps the billed quantity into the trail and
+// may pre-set a note on UpstreamError (如 token 轨的 usage 缺失注记). The
 // runner's retried trail — attempts failover abandoned before this one
-// succeeded — goes into the row's upstream_error column: a success row with
-// a non-empty column reads as "survived upstream errors", which is exactly
-// what the audit trail wants to show.
+// succeeded — goes into the row's upstream_error column ahead of that note:
+// a success row with a non-empty column reads as "survived upstream errors",
+// which is exactly what the audit trail wants to show.
 func (r *failoverRunner) settle(at attempt, actual, durationMS int64, fill func(*usage.Log)) {
 	p := r.p
 	entry := p.logEntry(at)
@@ -197,7 +198,7 @@ func (r *failoverRunner) settle(at attempt, actual, durationMS int64, fill func(
 	entry.DurationMS = durationMS
 	entry.Status = usage.StatusSuccess
 	entry.ChargeMicros = actual
-	entry.UpstreamError = upstreamErrorSummary(r.retried, "")
+	entry.UpstreamError = upstreamErrorSummary(r.retried, strings.TrimSpace(entry.UpstreamError))
 	r.h.adjustBalance(r.billing, p.key.ID, p.reserved-actual, apikey.ReasonSettle)
 	r.h.recordUsage(r.billing, entry)
 }

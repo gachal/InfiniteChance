@@ -722,8 +722,9 @@ func (h *Handlers) submitVoiceTask(ctx context.Context, scope TaskScope, payerKe
 }
 
 // submitTtsTask 校验并落一行 台词合成 task(57 号票):运行时读台账行取
-// 钉定渠道与上游句柄,这里只校验台账行当前可用、文本长度与字符轨配价 ——
-// 台词落任务行 prompt 列(原文计费口径与网关一致,不 trim)。
+// 钉定渠道与上游句柄,这里只校验台账行当前可用、文本长度与配价轨道(99
+// 号票起:字符轨或 token 轨都能计台词合成费)—— 台词落任务行 prompt 列
+// (原文计费口径与网关一致,不 trim)。
 func (h *Handlers) submitTtsTask(ctx context.Context, scope TaskScope, payerKeyID int64, in SubmitInput) (Task, error) {
 	spec := in.Tts
 	if spec == nil || spec.VoiceLedgerID < 1 {
@@ -760,9 +761,9 @@ func (h *Handlers) submitTtsTask(ctx context.Context, scope TaskScope, payerKeyI
 	if err != nil {
 		return Task{}, storeError(err)
 	}
-	if price.Unit != pricing.UnitCharacter || price.Character == nil {
+	if !price.SpeechTrack() {
 		return Task{}, apierr.New(http.StatusBadRequest, "model_not_priced",
-			"模型 "+ledger.TargetModel+" 不是按字符计价的台词合成模型")
+			"模型 "+ledger.TargetModel+" 不是按字符或 Token 计价的台词合成模型")
 	}
 
 	return h.persistTask(ctx, scope, payerKeyID, Task{

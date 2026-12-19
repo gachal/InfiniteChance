@@ -515,16 +515,19 @@ func (s *MySQLStore) FinalizeVoiceSuccess(ctx context.Context, id string, in voi
 
 // FinalizeTtsSuccess inserts the audio asset and closes the task succeeded
 // in one transaction;任务行不设音频 URL 列 —— 产物地址(上游临时地址)
-// 只落素材行作出处,前端按 asset_id 拼内容寻址路径。chars 并入 voice_spec
-// 与终态同事务落行(评审 F2):任务行的结果事实一次定格,无中间态。
-func (s *MySQLStore) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, chars int64) (Task, bool, error) {
+// 只落素材行作出处,前端按 asset_id 拼内容寻址路径。usage(字符数与上游
+// 实报 token)并入 voice_spec 与终态同事务落行(评审 F2):任务行的结果
+// 事实一次定格,无中间态。
+func (s *MySQLStore) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, usage TtsUsage) (Task, bool, error) {
 	// 先读行内当前 voice_spec 作合并底(与 attachVoiceSpec 同法);tts 的
-	// spec 在提交后即静止,chars 是唯一的后提交变更,读改写无竞争。
+	// spec 在提交后即静止,usage 是唯一的后提交变更,读改写无竞争。
 	t, err := s.Get(ctx, id)
 	if err != nil {
 		return Task{}, false, err
 	}
-	t.VoiceSpec.Chars = chars
+	t.VoiceSpec.Chars = usage.Chars
+	t.VoiceSpec.InputTokens = usage.InputTokens
+	t.VoiceSpec.OutputTokens = usage.OutputTokens
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Task{}, false, err

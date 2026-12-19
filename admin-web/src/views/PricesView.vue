@@ -92,10 +92,11 @@ const columns = [
 ];
 
 // 模型能力(88 号票):轨道允许集(与服务端 Price.Normalize 同一口径,
-// 越轨组合服务端 400)。token→{chat,videos}、character→{audio}、
-// call→{images,music,panorama}、second→{videos,sfx}。
+// 越轨组合服务端 400)。token→{chat,videos,audio}、character→{audio}、
+// call→{images,music,panorama}、second→{videos,sfx}。99 号票起 audio 同时
+// 是 token 轨与字符轨的合法能力(按 Token 计费的台词合成走 token 轨)。
 const CAPABILITIES_BY_UNIT: Record<PriceUnit, string[]> = {
-  token: ['chat', 'videos'],
+  token: ['chat', 'videos', 'audio'],
   character: ['audio'],
   call: ['images', 'music', 'panorama'],
   second: ['videos', 'sfx'],
@@ -120,8 +121,8 @@ const capabilityOptions = computed(() =>
   })),
 );
 
-// 切轨道时剥掉越界勾选:允许集互不相交,换轨道后旧勾选必然越轨
-// (服务端会 400,前端先兜一层)。
+// 切轨道时剥掉越界勾选:换轨道后旧勾选可能越轨(服务端会 400,前端先兜
+// 一层);token↔character 之间的 audio 两边都合法,自然保留。
 watch(
   () => formState.unit,
   (unit) => {

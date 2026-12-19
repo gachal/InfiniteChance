@@ -1,8 +1,9 @@
 /**
  * 音色闭环的纯逻辑(57 号票):创建表单/台词表单校验、克隆样本预检、
- * 状态徽章映射与字符预估价。组件只做渲染与交互,这里集中可单测的判定
- * —— 与 storyboard.ts 同族。上限与服务端同源(internal/relay/audio.go
- * 56 号票契约、canvastask/handler.go 57 号票),改一边要同步另一边。
+ * 状态徽章映射与台词预估价(字符轨与 token 轨,99 号票)。组件只做渲染与
+ * 交互,这里集中可单测的判定 —— 与 storyboard.ts 同族。上限与估算折算率
+ * 与服务端同源(internal/relay/audio.go 56 号票契约、audiotoken.go 99 号票、
+ * canvastask/handler.go 57 号票),改一边要同步另一边。
  */
 import type { ModelPriceSummary, VoiceStatus } from '@infinitechance/api'
 
@@ -133,24 +134,74 @@ function isWideCodePoint(code: number): boolean {
   )
 }
 
-/** 台词的字符预估价(元):(text+instruction 计费字符)× 单价,微元
- * 向上取整再折回元 —— 与网关「扣费向上取整不低估」同形(在微元粒度
- * ceil,不是元粒度);price 缺失或非字符轨返回 null(按钮只标字数不标
- * 价)。 */
+/** token 轨台词合成的预扣估算折算率(上界),与服务端 internal/relay/
+ * audiotoken.go 同源(99 号票):输入 2 token/字(基数 text+instruction)、
+ * 输出 6 token/字(基数 text,指令不发声)。实际按上游 usage 多退少补,
+ * 前端算出来的只是预估上限。 */
+export const SPEECH_EST_INPUT_TOKENS_PER_RUNE = 2
+export const SPEECH_EST_OUTPUT_TOKENS_PER_RUNE = 6
+
+function runeCount(text: string): number {
+  return [...text].length
+}
+
+/** 台词的预估价(元):字符轨 =(text+instruction 计费字符)× 单价;token 轨
+ * (99 号票)= 上界估算的输入/输出 token × 各自单价 × 倍率,是预估上限
+ * (实结按上游 usage 多退少补)。两条轨道都在微元粒度向上取整再折回元
+ * —— 与网关「扣费向上取整不低估」同形(在微元粒度 ceil,不是元粒度);
+ * price 缺失或不属于两条合成轨道时返回 null(按钮只标字数不标价)。 */
 export function estimateSpeechCNY(
   text: string,
   instruction: string | undefined,
   price: ModelPriceSummary | undefined,
 ): number | null {
-  if (!price || price.unit !== 'character' || !price.cny_per_10k_chars) {
+  if (!price) {
     return null
   }
-  const chars = billableChars(text) + billableChars(instruction ?? '')
-  if (chars < 1) {
-    return 0
+  if (price.unit === 'character') {
+    if (!price.cny_per_10k_chars) {
+      return null
+    }
+    const chars = billableChars(text) + billableChars(instruction ?? '')
+    if (chars < 1) {
+      return 0
+    }
+    const micros = Math.ceil((chars * price.cny_per_10k_chars * 1e6) / 10000)
+    return micros / 1e6
   }
-  const micros = Math.ceil((chars * price.cny_per_10k_chars * 1e6) / 10000)
-  return micros / 1e6
+  if (price.unit === 'token') {
+    const inCny = price.input_cny_per_mtokens ?? 0
+    const outCny = price.output_cny_per_mtokens ?? 0
+    if (!inCny && !outCny) {
+      return null
+    }
+    const spoken = runeCount(text)
+    if (spoken < 1) {
+      return 0
+    }
+    const input = SPEECH_EST_INPUT_TOKENS_PER_RUNE * (spoken + runeCount(instruction ?? ''))
+    const output = SPEECH_EST_OUTPUT_TOKENS_PER_RUNE * spoken
+    const micros = Math.ceil((input * inCny + output * outCny) * (price.ratio ?? 1))
+    return micros / 1e6
+  }
+  return null
+}
+
+/** 合成模型的价格文案(模型下拉随行):字符轨「¥x/万字符」,token 轨「输入
+ * ¥a / 输出 ¥b 每百万 token」;无两条合成轨道的配价时返回 null(不带价)。 */
+export function speechPriceLabel(price: ModelPriceSummary | undefined): string | null {
+  if (!price) {
+    return null
+  }
+  if (price.unit === 'character' && price.cny_per_10k_chars) {
+    return `${fmtCNY(price.cny_per_10k_chars)}/万字符`
+  }
+  if (price.unit === 'token' && (price.input_cny_per_mtokens || price.output_cny_per_mtokens)) {
+    return `输入 ${fmtCNY(price.input_cny_per_mtokens ?? 0)} / 输出 ${fmtCNY(
+      price.output_cny_per_mtokens ?? 0,
+    )} 每百万 token`
+  }
+  return null
 }
 
 /** 金额展示(元):整数不带小数、最多三位小数、去尾零 —— 与

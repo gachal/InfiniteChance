@@ -26,7 +26,8 @@ import (
 // (08 号票:单价按秒,系数按分辨率). Both share CallPrice arithmetic; the
 // unit only decides which requests may use the row and what usage rows log.
 // UnitCharacter bills TTS by input characters (56 号票:单价按万字符,
-// 服务端自算字符数,预扣即实结).
+// 服务端自算字符数,预扣即实结);按 Token 计费的 TTS(99 号票)走 UnitToken,
+// 按上游 usage 多退少补。
 type Unit string
 
 const (
@@ -216,15 +217,17 @@ const (
 var SupportedCapabilities = []Capability{CapChat, CapImages, CapVideos, CapAudio, CapMusic, CapSfx, CapPanorama}
 
 // capabilitiesForUnit is the per-track allowed set (Q7a): non-empty
-// capabilities must be a subset of the row's track set. Cross-track
-// multi-capability models cannot exist under one-model-one-row billing, so
-// anything the validation catches is a config slip. The four sets are
-// disjoint and their union is exactly the seven supported values — an
-// out-of-track value is by definition an unknown one.
+// capabilities must be a subset of the row's track set. It constrains which
+// capabilities are legal *on a track*, not which track a capability belongs
+// to — 台词合成(audio)既可按字符计费(56 号票,字符轨)也可按 Token 计费
+// (99 号票,token 轨),所以 audio 同时落在两个集合里,集合之间在它上面重叠。
+// Cross-track multi-capability models still cannot exist under
+// one-model-one-row billing, so anything the validation catches is a config
+// slip.
 func capabilitiesForUnit(u Unit) []Capability {
 	switch u {
 	case UnitToken:
-		return []Capability{CapChat, CapVideos}
+		return []Capability{CapChat, CapVideos, CapAudio}
 	case UnitCharacter:
 		return []Capability{CapAudio}
 	case UnitCall:
@@ -255,6 +258,15 @@ type Price struct {
 // admin opts it in.
 func (p Price) HasCapability(c Capability) bool {
 	return slices.Contains(p.Capabilities, string(c))
+}
+
+// SpeechTrack reports whether the row can bill 台词合成: the character track
+// (56 号票,预扣即实结)or the token track(99 号票,按上游 usage 实结). The
+// gateway's speech handler and audio catalog and the canvas submit pre-check
+// all read it, so the three cannot drift apart.
+func (p Price) SpeechTrack() bool {
+	return p.Unit == UnitCharacter && p.Character != nil ||
+		p.Unit == UnitToken && p.Token != nil
 }
 
 // ChargeMicros computes what a request costs the key: ceil of upstream cost

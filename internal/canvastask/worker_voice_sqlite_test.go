@@ -299,7 +299,9 @@ func TestSQLiteWorkerTtsHappyPath(t *testing.T) {
 			if req.Text != "你好,世界。" {
 				t.Errorf("text = %q", req.Text)
 			}
-			return canvastask.SpeechResult{AudioURL: "https://audio.example/out.wav", Chars: 6}, nil
+			// 上游实报的 token 随行(99 号票):字符轨模型厂商也回 token 字段。
+			return canvastask.SpeechResult{AudioURL: "https://audio.example/out.wav",
+				Usage: canvastask.TtsUsage{Chars: 6, InputTokens: 11, OutputTokens: 30}}, nil
 		},
 	}
 	runSQLiteWorker(t, newSQLiteVoiceWorker(store, gateway, canvastask.WithVoiceLedger(voices)))
@@ -321,9 +323,13 @@ func TestSQLiteWorkerTtsHappyPath(t *testing.T) {
 		t.Fatalf("task = %+v (%q), want succeeded with asset", final.Status, final.Error)
 	}
 	// 评审 F2:网关 usage.chars 随终态并入 voice_spec,任务列表带出供
-	// 编辑器回填音频节点的元数据配对。
+	// 编辑器回填音频节点的元数据配对;99 号票:上游实报 token 同行落库
+	// (JSON 列,无 DDL)。
 	if final.VoiceSpec.Chars != 6 {
 		t.Fatalf("voice_spec.chars = %d, want 6", final.VoiceSpec.Chars)
+	}
+	if final.VoiceSpec.InputTokens != 11 || final.VoiceSpec.OutputTokens != 30 {
+		t.Fatalf("voice_spec tokens = %d/%d, want 11/30 relayed from the gateway usage", final.VoiceSpec.InputTokens, final.VoiceSpec.OutputTokens)
 	}
 	// 素材行读回即回归用例(评审 F3 实证):assets 表的时间列默认表达式
 	// strftime('%Y-%m-%dT%H:%M:%f000Z','now') 产出 6 位小数

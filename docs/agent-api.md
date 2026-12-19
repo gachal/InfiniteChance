@@ -196,7 +196,7 @@ curl -s -X POST $CANVAS/agent/v1/tasks -H "Authorization: Bearer $AGENT_KEY" \
 
 **`sfx`** —— 音效:`text`(必填,≤ 2000 字)、`model`(必填,`capabilities.sfx.models`)、`seconds`(**必填**,1–30)。
 
-**`speech`** —— 台词合成:`text`(必填,≤ 600 字)、`voice_ledger_id`(必填,`voices[].id`,`status` 为 `OK` 的才可用)、`model`(可省略:合成恒用音色的 `target_model`;给了则须与之一致,否则 400)、`instruction`(可选演绎指令,≤ 500 字)。
+**`speech`** —— 台词合成:`text`(必填,≤ 600 字)、`voice_ledger_id`(必填,`voices[].id`,`status` 为 `OK` 的才可用)、`model`(可省略:合成恒用音色的 `target_model`;给了则须与之一致,否则 400)、`instruction`(可选演绎指令,≤ 500 字)。计费按该模型所配轨道:按字符(如 `qwen-audio-3.1-tts-plus`)或按 Token(如 `qwen-audio-3.1-tts-flash`,按上游 usage 多退少补);`capabilities` 里该模型的 `price` 标明是哪一种。
 
 **`voice`** —— 创建音色(不落画布,只回 `voice_ledger_id`)
 

@@ -520,6 +520,8 @@ func TestPriceNormalizeCapabilities(t *testing.T) {
 		}(), []string{"images", "panorama"}},
 		{"token chat", func() Price { p := tokenBase; p.Capabilities = []string{"chat"}; return p }(), []string{"chat"}},
 		{"token chat+videos", func() Price { p := tokenBase; p.Capabilities = []string{"chat", "videos"}; return p }(), []string{"chat", "videos"}},
+		// 99 号票:按 Token 计费的台词合成 —— audio 同时是 token 轨的合法能力。
+		{"token audio", func() Price { p := tokenBase; p.Capabilities = []string{"audio"}; return p }(), []string{"audio"}},
 		{"second videos", func() Price { p := secondBase; p.Capabilities = []string{"videos"}; return p }(), []string{"videos"}},
 		{"second sfx", func() Price { p := secondBase; p.Capabilities = []string{"sfx"}; return p }(), []string{"sfx"}},
 		{"character audio", func() Price { p := characterBase; p.Capabilities = []string{"audio"}; return p }(), []string{"audio"}},
@@ -548,7 +550,7 @@ func TestPriceNormalizeCapabilities(t *testing.T) {
 		{"call with videos (越轨)", func() Price { p := callBase; p.Capabilities = []string{"videos"}; return p }()},
 		{"call with audio (越轨)", func() Price { p := callBase; p.Capabilities = []string{"audio"}; return p }()},
 		{"token with images (越轨)", func() Price { p := tokenBase; p.Capabilities = []string{"images"}; return p }()},
-		{"token with audio (越轨)", func() Price { p := tokenBase; p.Capabilities = []string{"audio"}; return p }()},
+		{"token with music (越轨)", func() Price { p := tokenBase; p.Capabilities = []string{"music"}; return p }()},
 		{"second with music (越轨)", func() Price { p := secondBase; p.Capabilities = []string{"music"}; return p }()},
 		{"second with panorama (越轨)", func() Price { p := secondBase; p.Capabilities = []string{"panorama"}; return p }()},
 		{"character with chat (越轨)", func() Price { p := characterBase; p.Capabilities = []string{"chat"}; return p }()},

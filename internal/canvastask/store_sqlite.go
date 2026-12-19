@@ -555,14 +555,17 @@ func (s *SQLiteStore) FinalizeVoiceSuccess(ctx context.Context, id string, in vo
 }
 
 // FinalizeTtsSuccess inserts the audio asset and closes the task succeeded
-// in one transaction;任务行不设音频 URL 列(与 MySQL 版同构)。chars 并入
-// voice_spec 与终态同事务落行(评审 F2),行内当前 spec 作合并底。
-func (s *SQLiteStore) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, chars int64) (Task, bool, error) {
+// in one transaction;任务行不设音频 URL 列(与 MySQL 版同构)。usage(字符数
+// 与上游实报 token)并入 voice_spec 与终态同事务落行(评审 F2),行内当前
+// spec 作合并底。
+func (s *SQLiteStore) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, usage TtsUsage) (Task, bool, error) {
 	t, err := s.Get(ctx, id)
 	if err != nil {
 		return Task{}, false, err
 	}
-	t.VoiceSpec.Chars = chars
+	t.VoiceSpec.Chars = usage.Chars
+	t.VoiceSpec.InputTokens = usage.InputTokens
+	t.VoiceSpec.OutputTokens = usage.OutputTokens
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Task{}, false, err

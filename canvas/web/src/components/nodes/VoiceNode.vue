@@ -18,6 +18,7 @@ import {
   MIN_PREVIEW_TEXT_RUNES,
   estimateSpeechCNY,
   fmtCNY,
+  speechPriceLabel,
   validateSampleFile,
   validateSpeechForm,
   validateVoiceForm,
@@ -96,6 +97,14 @@ const selectedModelPrice = computed(() => {
   const m = props.data.target_model
   return m ? props.audioPrices[m] : undefined
 })
+
+/** 模型下拉随行的价格文案:字符轨「¥x/万字符」、token 轨「输入 ¥a / 输出
+ * ¥b 每百万 token」(99 号票);无合成轨道配价的模型不带价。 */
+const audioPriceLabels = computed<Record<string, string | null>>(() =>
+  Object.fromEntries(
+    props.audioModels.map((m): [string, string | null] => [m, speechPriceLabel(props.audioPrices[m])]),
+  ),
+)
 
 const createEstimate = computed(() => {
   const p = props.enrollmentPrice
@@ -178,6 +187,18 @@ const speechChars = computed(() => [...speechText.value].length)
 const speechEstimate = computed(() => {
   const model = ledger.value?.target_model ?? props.data.target_model ?? ''
   return estimateSpeechCNY(speechText.value, speechInstruction.value, props.audioPrices[model])
+})
+/** token 轨模型(99 号票)的预估只是预扣上限,实结按上游 usage 多退少补 ——
+ * 文案要点明这一层,别让人把预估当账单。 */
+const speechEstimateLabel = computed(() => {
+  if (speechEstimate.value === null) {
+    return ''
+  }
+  const model = ledger.value?.target_model ?? props.data.target_model ?? ''
+  if (props.audioPrices[model]?.unit === 'token') {
+    return `预估上限 ${fmtCNY(speechEstimate.value)},按实际 token 结算`
+  }
+  return `约 ${fmtCNY(speechEstimate.value)}`
 })
 
 const canSpeech = computed(
@@ -311,7 +332,7 @@ const previewBroken = ref(false)
           >
           <div class="form-foot">
             <span class="estimate">
-              {{ speechChars }} 字符<template v-if="speechEstimate !== null"> · 约 {{ fmtCNY(speechEstimate) }}</template>
+              {{ speechChars }} 字符<template v-if="speechEstimateLabel"> · {{ speechEstimateLabel }}</template>
             </span>
             <button
               class="action primary"
@@ -467,10 +488,8 @@ const previewBroken = ref(false)
           :key="m"
           :value="m"
         >
-          {{ m }}<template
-            v-if="audioPrices[m]?.cny_per_10k_chars != null"
-          >
-            · {{ fmtCNY(audioPrices[m].cny_per_10k_chars) }}/万字符
+          {{ m }}<template v-if="audioPriceLabels[m]">
+            · {{ audioPriceLabels[m] }}
           </template>
         </option>
       </select>

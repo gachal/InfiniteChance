@@ -12,8 +12,9 @@
 // 的任务取消 API,取消方法返回合成 2xx:网关本地取消照常兑付(退全款),
 // 厂商侧任务自然耗尽。本文件把翻译关在 adaptor 内:提交体从网关视频契约
 // 重组成 DashScope 形状,查询响应归一成网关任务面契约,relay 骨架零改动。
-// 聊天/生图方法是显式不支持桩:MVP 该类型渠道只声明 videos 能力,调度过
-// 滤下到不了;将来接百炼同面模型时把桩换成透传即可。
+// 聊天/生图方法是显式不支持桩:该类型渠道只声明 videos/audio 能力,调度
+// 过滤下到不了;将来接百炼同面模型时把桩换成透传即可。音频面(56 号票)
+// 在文件后半。
 package relay
 
 import (
@@ -284,9 +285,9 @@ func (a *dashscopeAdaptor) ErrorSummary(body []byte) string {
 	return a.openAIAdaptor.ErrorSummary(body)
 }
 
-// 聊天/生图面不归这个 adaptor:MVP 仅 videos 能力,这些方法只作防御 ——
-// 返回错误让 relay 按上游失败处理(调度过滤下到不了这里);接百炼同面
-// 模型时在 adaptor 内把桩换成透传即可。
+// 聊天/生图面不归这个 adaptor:该类型渠道只有 videos/audio 能力,这些
+// 方法只作防御 —— 返回错误让 relay 按上游失败处理(调度过滤下到不了
+// 这里);接百炼同面模型时在 adaptor 内把桩换成透传即可。
 func (a *dashscopeAdaptor) ChatCompletions(ctx context.Context, ch channel.Channel, payload []byte) (*UpstreamResponse, error) {
 	return nil, errors.New("relay: dashscope adaptor does not relay chat completions")
 }
@@ -305,11 +306,17 @@ func (a *dashscopeAdaptor) ImagesEdits(ctx context.Context, ch channel.Channel, 
 
 // 音频面(56 号票):音色定制三个 action(create/query/delete_voice)走同
 // 一端点,台词合成走 SpeechSynthesizer;全部同步调用(dashscopeCall 的
-// async=false,不带 X-DashScope-Async)。请求体翻译、output 信封剥离都关在
-// adaptor 内,relay 的 handler 只见归一后的形状。
+// async=false,不带 X-DashScope-Async)。请求体翻译、output 信封剥离、
+// 应答归一都关在 adaptor 内,relay 的 handler 只见归一后的形状。
+//
+// 请求形状以官方三页原文为准(Qwen-Audio-TTS HTTP API / 音色设计 API 参考
+// / 音色复刻 HTTP API 参考):**业务字段全部嵌在 input 下**——定制端点没有
+// 顶层 action/mode,合成端点没有顶层 parameters 段。56 号票首版上送的是
+// 扁平体(测试假上游照实现写,真 key 从未验证),2026-12-19 勘误对齐。
 
 // dashscopeVoicePayload is the gateway voice body's upstream-bound slice:
-// channel_id 已在 handler 剥离,model 已是上游 enrollment 名。
+// channel_id 已在 handler 剥离,model 已是上游 enrollment 名。mode 只在
+// 网关内分流 design/clone —— 官方契约没有这个字段,不上送。
 type dashscopeVoicePayload struct {
 	Model       string `json:"model"`
 	Mode        string `json:"mode"`
@@ -328,32 +335,40 @@ type dashscopeSpeechPayload struct {
 	Instruction string `json:"instruction"`
 }
 
-// dashscopeTranslateVoiceCreate rebuilds one create_voice body:action 恒
-// create_voice,mode/voice_prompt(clone 时为声音样本 http(s) 地址)/audio/
-// preview_text/prefix 原样透传(target_model 是音色绑定的合成模型)。
-// 上游对 design/clone 两态的字段裁决交厂商,4xx 透回。
-func dashscopeTranslateVoiceCreate(payload []byte) ([]byte, error) {
-	var vp dashscopeVoicePayload
-	if err := json.Unmarshal(payload, &vp); err != nil {
-		return nil, fmt.Errorf("request body is not a valid JSON object: %w", err)
-	}
-	body := map[string]any{
-		"model":        vp.Model,
+// previewAudioRate / previewAudioFormat pin the design preview audio the
+// gateway contract promises(WAV 24kHz,56 号票定案:不暴露格式/采样率)。
+const (
+	previewAudioRate   = 24000
+	previewAudioFormat = "wav"
+
+	// voiceStatusDeploying 是创建应答归一补的初始状态:音色创建后进审核,
+	// 厂商的创建应答不带 status(只有查询才回)。词汇与音色台账一致。
+	voiceStatusDeploying = "DEPLOYING"
+)
+
+// dashscopeVoiceCreateBody rebuilds one create_voice body in the official
+// customization shape: {model, input{action, target_model, prefix, …}}。
+// design 加 voice_prompt / preview_text / language_hints 与**顶层**
+// parameters{sample_rate, response_format}(预览音频格式,与官方 curl 逐字
+// 一致);clone 只加 audio(样本地址)—— 复刻 schema 没有 preview_text,
+// 带了也不转发。上游对字段取值范围的裁决交厂商,4xx 透回。
+func dashscopeVoiceCreateBody(vp dashscopeVoicePayload) ([]byte, error) {
+	input := map[string]any{
 		"action":       "create_voice",
-		"mode":         vp.Mode,
 		"target_model": vp.TargetModel,
+		"prefix":       vp.Prefix,
 	}
-	if p := strings.TrimSpace(vp.VoicePrompt); p != "" {
-		body["voice_prompt"] = p
-	}
-	if u := strings.TrimSpace(vp.Audio); u != "" {
-		body["audio"] = u
-	}
-	if p := strings.TrimSpace(vp.PreviewText); p != "" {
-		body["preview_text"] = p
-	}
-	if p := strings.TrimSpace(vp.Prefix); p != "" {
-		body["prefix"] = p
+	body := map[string]any{"model": vp.Model, "input": input}
+	if vp.Mode == voiceModeClone {
+		input["audio"] = vp.Audio
+	} else {
+		input["voice_prompt"] = vp.VoicePrompt
+		input["preview_text"] = vp.PreviewText
+		input["language_hints"] = []string{"zh"}
+		body["parameters"] = map[string]any{
+			"sample_rate":     previewAudioRate,
+			"response_format": previewAudioFormat,
+		}
 	}
 	return json.Marshal(body)
 }
@@ -378,49 +393,99 @@ func dashscopeUnwrapOutput(body []byte) ([]byte, error) {
 	return out, nil
 }
 
-// dashscopeVoiceActionBody builds one query_voice / delete_voice body.
+// dashscopeVoiceActionBody builds one query_voice / delete_voice body:
+// {model, input{action, voice_id}}。
 func dashscopeVoiceActionBody(action, upstreamModel, voiceID string) []byte {
-	body, _ := json.Marshal(map[string]string{
-		"model":    upstreamModel,
-		"action":   action,
-		"voice_id": voiceID,
+	body, _ := json.Marshal(map[string]any{
+		"model": upstreamModel,
+		"input": map[string]string{"action": action, "voice_id": voiceID},
 	})
 	return body
 }
 
+// dashscopeNormalizeVoiceCreate 兑现网关对外契约里厂商创建应答缺省的字段:
+// status(创建即进审核,厂商创建应答不回 → 补 DEPLOYING)、target_model
+// (复刻创建只回 voice_id → 按请求回填)、preview_audio.format
+// (response_format 的网关名)。其余字段原样保留。
+func dashscopeNormalizeVoiceCreate(output []byte, targetModel string) ([]byte, error) {
+	v, err := dashscopeOutputObject(output)
+	if err != nil {
+		return nil, err
+	}
+	if s, _ := v["status"].(string); strings.TrimSpace(s) == "" {
+		v["status"] = voiceStatusDeploying
+	}
+	if s, _ := v["target_model"].(string); strings.TrimSpace(s) == "" {
+		v["target_model"] = targetModel
+	}
+	if preview, ok := v["preview_audio"].(map[string]any); ok {
+		if _, has := preview["format"]; !has {
+			if f, _ := preview["response_format"].(string); f != "" {
+				preview["format"] = f
+			}
+		}
+	}
+	return json.Marshal(v)
+}
+
+// dashscopeNormalizeVoiceQuery 回填查询详情缺省的 voice_id:音色复刻 API
+// 的详情应答不带它(音色设计 API 带),网关契约统一回 {voice_id, status, …}。
+func dashscopeNormalizeVoiceQuery(output []byte, voiceID string) ([]byte, error) {
+	v, err := dashscopeOutputObject(output)
+	if err != nil {
+		return nil, err
+	}
+	if s, _ := v["voice_id"].(string); strings.TrimSpace(s) == "" {
+		v["voice_id"] = voiceID
+	}
+	return json.Marshal(v)
+}
+
+// dashscopeOutputObject decodes one unwrapped output envelope as an object;
+// null 或非对象是上游坏形状。
+func dashscopeOutputObject(output []byte) (map[string]any, error) {
+	var v map[string]any
+	if err := json.Unmarshal(output, &v); err != nil || v == nil {
+		return nil, errors.New("upstream output is not a JSON object")
+	}
+	return v, nil
+}
+
 // dashscopeTranslateSpeech rebuilds the gateway speech body as the
-// SpeechSynthesizer 三段体:input{text, voice, instruction?} +
-// parameters{language_hints, format, sample_rate}。输出固定 WAV 24kHz、
-// language_hints 恒 ["zh"](56 号票定案:不暴露格式/采样率/多语言参数)。
+// SpeechSynthesizer 官方体:**全部参数在 input 下** —— text、voice、
+// instruction?,以及 language_hints / format / sample_rate(56 号票勘误:
+// 原实现把这三项放进顶层 parameters,官方合成端点没有这一段)。输出固定
+// WAV 24kHz、language_hints 恒 ["zh"](56 号票定案:不暴露格式/采样率/
+// 多语言参数)。
 func dashscopeTranslateSpeech(payload []byte) ([]byte, error) {
 	var sp dashscopeSpeechPayload
 	if err := json.Unmarshal(payload, &sp); err != nil {
 		return nil, fmt.Errorf("request body is not a valid JSON object: %w", err)
 	}
-	input := map[string]any{"text": sp.Text, "voice": sp.Voice}
+	input := map[string]any{
+		"text":           sp.Text,
+		"voice":          sp.Voice,
+		"language_hints": []string{"zh"},
+		"format":         previewAudioFormat,
+		"sample_rate":    previewAudioRate,
+	}
 	if i := strings.TrimSpace(sp.Instruction); i != "" {
 		input["instruction"] = i
 	}
-	body := map[string]any{
-		"model": sp.Model,
-		"input": input,
-		"parameters": map[string]any{
-			"language_hints": []string{"zh"},
-			"format":         "wav",
-			"sample_rate":    24000,
-		},
-	}
-	return json.Marshal(body)
+	return json.Marshal(map[string]any{"model": sp.Model, "input": input})
 }
 
 // dashscopeTranslateSpeechResponse normalizes one SpeechSynthesizer 2xx
-// body into {"audio":{…}}(上游临时 OSS 地址与到期时间原样透传;usage 由
-// 网关侧字符口径自算,不随行)。无 output.audio 是坏形状,报错合成 502。
+// body into {"audio":{…}, "usage"?:{…}}(上游临时 OSS 地址与到期时间原样
+// 透传;usage 的 input_tokens / output_tokens / characters 随行 —— token 轨
+// 按它实结(99 号票),字符轨拿它对账)。无 output.audio 是坏形状,报错
+// 合成 502。
 func dashscopeTranslateSpeechResponse(body []byte) ([]byte, error) {
 	var r struct {
 		Output *struct {
 			Audio *json.RawMessage `json:"audio"`
 		} `json:"output"`
+		Usage *json.RawMessage `json:"usage"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
 		return nil, fmt.Errorf("upstream body is not a JSON object: %w", err)
@@ -428,13 +493,23 @@ func dashscopeTranslateSpeechResponse(body []byte) ([]byte, error) {
 	if r.Output == nil || r.Output.Audio == nil {
 		return nil, errors.New("upstream speech body carries no output.audio")
 	}
-	return json.Marshal(map[string]json.RawMessage{"audio": *r.Output.Audio})
+	out := map[string]json.RawMessage{"audio": *r.Output.Audio}
+	if r.Usage != nil && len(bytes.TrimSpace(*r.Usage)) > 0 && !bytes.Equal(bytes.TrimSpace(*r.Usage), []byte("null")) {
+		out["usage"] = *r.Usage
+	}
+	return json.Marshal(out)
 }
 
-// VoicesCreate forwards one create_voice call and unwraps the output
-// envelope; 2xx without a voice_id synthesizes 502(与视频提交同款防御).
+// VoicesCreate forwards one create_voice call, unwraps the output envelope
+// and normalizes the vendor's create answer to the gateway contract; 2xx
+// without a voice_id synthesizes 502(与视频提交同款防御).
 func (a *dashscopeAdaptor) VoicesCreate(ctx context.Context, ch channel.Channel, payload []byte) (*UpstreamResponse, error) {
-	translated, err := dashscopeTranslateVoiceCreate(payload)
+	var vp dashscopeVoicePayload
+	if err := json.Unmarshal(payload, &vp); err != nil {
+		return &UpstreamResponse{Status: http.StatusBadRequest,
+			Body: vodErrorBody("dashscope: request body is not a valid JSON object: " + err.Error())}, nil
+	}
+	translated, err := dashscopeVoiceCreateBody(vp)
 	if err != nil {
 		return &UpstreamResponse{Status: http.StatusBadRequest,
 			Body: vodErrorBody("dashscope: " + err.Error())}, nil
@@ -452,14 +527,20 @@ func (a *dashscopeAdaptor) VoicesCreate(ctx context.Context, ch channel.Channel,
 			err = errors.New("2xx create_voice carries no voice_id")
 		}
 	}
+	var normalized []byte
+	if err == nil {
+		normalized, err = dashscopeNormalizeVoiceCreate(output, vp.TargetModel)
+	}
 	if err != nil {
 		return &UpstreamResponse{Status: http.StatusBadGateway,
 			Body: vodErrorBody("dashscope: " + err.Error())}, nil
 	}
-	return &UpstreamResponse{Status: upstream.Status, Body: output, OK: true}, nil
+	return &UpstreamResponse{Status: upstream.Status, Body: normalized, OK: true}, nil
 }
 
-// VoicesQuery polls one voice's lifecycle (query_voice).
+// VoicesQuery polls one voice's lifecycle (query_voice); the detail answer is
+// normalized with the path's voice_id so the gateway contract holds on both
+// vendor APIs.
 func (a *dashscopeAdaptor) VoicesQuery(ctx context.Context, ch channel.Channel, upstreamModel, voiceID string) (*UpstreamResponse, error) {
 	upstream, err := a.dashscopeCall(ctx, ch, http.MethodPost, ttsCustomizationPath,
 		dashscopeVoiceActionBody("query_voice", upstreamModel, voiceID), false)
@@ -467,6 +548,9 @@ func (a *dashscopeAdaptor) VoicesQuery(ctx context.Context, ch channel.Channel, 
 		return upstream, err
 	}
 	output, err := dashscopeUnwrapOutput(upstream.Body)
+	if err == nil {
+		output, err = dashscopeNormalizeVoiceQuery(output, voiceID)
+	}
 	if err != nil {
 		return &UpstreamResponse{Status: http.StatusBadGateway,
 			Body: vodErrorBody("dashscope: " + err.Error())}, nil

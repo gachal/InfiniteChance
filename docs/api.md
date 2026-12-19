@@ -239,8 +239,11 @@ curl -X PUT $GATEWAY/admin/prices -H "Authorization: Bearer $TOKEN" \
 
 # 创建音色(design = 文本描述设计;mode=clone 时必填 audio 且仅收 http(s)
 # 地址,data: 内联 400 audio_inline_unsupported)。计费走 voice-enrollment
-# 次轨(预扣→实结,失败全额退款);preview_text 15-200 字;prefix 缺省自动
-# 生成(≤10 位字母数字);响应含 Base64 试听音频。
+# 次轨(预扣→实结,失败全额退款);preview_text 在 design 下必填 15-200 字,
+# 在 clone 下可省(复刻 schema 无此字段,传了也不转发,56 号票勘误);prefix
+# 缺省自动生成(≤10 位字母数字);design 响应含 Base64 试听音频,clone 不产
+# 试听。status/target_model/preview_audio.format 由网关归一补齐(厂商创建
+# 应答不带 status)。
 curl -X POST $GATEWAY/v1/audio/voices \
   -H "Authorization: Bearer $GWKEY" -H "Content-Type: application/json" \
   -d '{
@@ -262,38 +265,55 @@ curl -X POST $GATEWAY/v1/audio/voices/$VOICE_ID/query \
   -d '{"channel_id": 3}'
 # → {"voice_id":"...","status":"OK"}
 
-# 音频模型目录(57 号票):启用 + audio 能力渠道的映射并集 ∩ 字符轨配价,
-# 价格随行走 PriceSummary(38 号票);voice-enrollment(次轨定制键)不进目录。
+# 音频模型目录(57 号票):启用 + audio 能力渠道的映射并集 ∩ 能计台词合成
+# 费的配价(99 号票起 = 字符轨 ∪ token 轨)∩ audio 模型能力,价格随行走
+# PriceSummary(38 号票);voice-enrollment(次轨定制键)不进目录。
 # 画布服务的 /audio-models(JWT)以服务级 key 代理本端点。
 curl $GATEWAY/v1/audio/models -H "Authorization: Bearer $GWKEY"
-# → {"models":["qwen-audio-3.1-tts-plus"],"prices":{"qwen-audio-3.1-tts-plus":
-#    {"unit":"character","cny_per_10k_chars":1.4}}}
+# → {"models":["qwen-audio-3.1-tts-flash","qwen-audio-3.1-tts-plus"],"prices":{
+#    "qwen-audio-3.1-tts-flash":{"unit":"token","ratio":1,"input_cny_per_mtokens":1.5,"output_cny_per_mtokens":12},
+#    "qwen-audio-3.1-tts-plus":{"unit":"character","cny_per_10k_chars":1.4}}}
 
 # 删除音色(管理动作,204;删除前先停用引用是调用方职责)
 curl -X DELETE $GATEWAY/v1/audio/voices/$VOICE_ID \
   -H "Authorization: Bearer $GWKEY" -H "Content-Type: application/json" \
   -d '{"channel_id": 3}'
 
-# 台词合成(同步):计费走字符轨 —— 计费字符数服务端自算(text +
-# instruction 之和;汉字与全角计 2、其余 rune 计 1),预扣 = ⌈字符数 ×
-# 单价 / 10000⌉,预扣即实结、失败全额退款;text 服务端上限 600 字符;
-# 输出固定 WAV 24kHz;返回的是上游约 24h 临时地址,转存由调用方负责。
+# 台词合成(同步):计费按模型所配轨道 ——
+#   字符轨(plus):计费字符数服务端自算(text + instruction 之和;汉字与全角
+#     计 2、其余 rune 计 1),预扣 = ⌈字符数 × 单价 / 10000⌉,预扣即实结;
+#   token 轨(flash,99 号票):按保守上界估算预扣,成功后按上游实报
+#     input/output tokens 多退少补,上游未报 usage 则按预扣定格;
+# 失败全额退款;text 服务端上限 600 字符;输出固定 WAV 24kHz;返回的是上游
+# 约 24h 临时地址,转存由调用方负责。usage.chars 恒在(服务端口径供对账),
+# input_tokens/output_tokens 是上游实报、有则带(plus 也回)。
 curl -X POST $GATEWAY/v1/audio/speech \
   -H "Authorization: Bearer $GWKEY" -H "Content-Type: application/json" \
   -d '{
     "model": "qwen-audio-3.1-tts-plus",
-    "voice": "qwen-audio-3.1-tts-plus-vd-zn56-xxxx",  # 自定义 voice_id 或系统音色名
+    "voice": "qwen-audio-3.1-tts-plus-vd-zn56-xxxx",  # 自定义 voice_id 或系统音色名(如 longanhuan_v3.1)
     "text": "你好,世界。",             # 1-600 字符
-    "instruction": "用河南话,带笑意",   # 可选演绎指令(计入计费字符)
+    "instruction": "用河南话,带笑意",   # 可选演绎指令(字符轨计入计费字符)
     "channel_id": 3                    # 须是音色所在渠道
   }'
-# → {"audio":{"url":"https://...oss.../out.wav"},"usage":{"chars":16}}
+# → {"audio":{"url":"https://...oss.../out.wav"},
+#    "usage":{"chars":16,"input_tokens":11,"output_tokens":30}}
 
-# 配价示例:合成模型走字符轨(1.4 元/万字符,qwen-audio-3.1-tts-plus 档)
+# 配价示例:plus 走字符轨(1.4 元/万字符)。capabilities 必带 audio ——
+# 88 号票起目录按模型能力收窄,缺它的价格行不进任何下拉。
 curl -X PUT $GATEWAY/admin/prices -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -d '{
     "public_model":"qwen-audio-3.1-tts-plus","unit":"character",
-    "cny_per_10k_chars":1.4
+    "cny_per_10k_chars":1.4,"capabilities":["audio"]
+  }'
+
+# 配价示例:flash 走 token 轨(输入 1.5 / 输出 12 元每百万 Token,99 号票)。
+# audio 自 99 号票起是 token 轨的合法能力。
+curl -X PUT $GATEWAY/admin/prices -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{
+    "public_model":"qwen-audio-3.1-tts-flash","unit":"token",
+    "input_cny_per_mtokens":1.5,"output_cny_per_mtokens":12,"ratio":1,
+    "capabilities":["audio"]
   }'
 
 # 配价示例:音色定制走次轨(定价页 0.01 元/个,上游指南称免费,以账单为准)
@@ -618,6 +638,21 @@ curl -X POST $GATEWAY/admin/channels -H "Authorization: Bearer $TOKEN" \
     "priority":10,"weight":1,"enabled":true
   }'
 # → 连通测试:{"ok":true,"detail":"HTTP 404,凭据与网络正常(DashScope 应答 NotFoundTaskId)"}
+
+# 新建带音频面的百炼 / 千问AI平台渠道(56 号票;BaseURL = 域名根,不含路径,
+# /api/v1/... 由网关拼接)。映射需含 voice-enrollment(音色定制,同名)与
+# 合成模型;要音色与台词合成就勾 audio 能力(可与 videos 并存)。
+curl -X POST $GATEWAY/admin/channels -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{
+    "name":"qianwen-tts","type":"dashscope",
+    "base_url":"https://cn-beijing.maas.qianwenaiapi.com",
+    "api_key":"sk-bailian-xxx",
+    "model_map":{"voice-enrollment":"voice-enrollment",
+                 "qwen-audio-3.1-tts-plus":"qwen-audio-3.1-tts-plus",
+                 "qwen-audio-3.1-tts-flash":"qwen-audio-3.1-tts-flash"},
+    "capabilities":["audio"],
+    "priority":10,"weight":1,"enabled":true
+  }'
 ```
 
 ### 4.2 API key 管理

@@ -17,7 +17,7 @@ Status: implemented(2026-11-14 implement-spec 全链落地 feat/88-model-capabil
 
 - `model_prices`(public_model 主键)双方言加列 **`capabilities`**(MySQL `JSON NULL` / SQLite `TEXT NULL`,与渠道 `capabilities` 列同款先例):**价格行即模型注册行**,能力是公开模型自身的客观属性、与挂在哪个渠道无关。渠道能力位**原样保留**、语义零改动,继续当 `/v1` 调度准入粗筛。
 - 模型能力枚举 **7 值**:`chat / images / videos / audio / music / sfx / panorama`。前 6 与渠道能力同词;第 7 `panorama` 为模型层独有——全景模型走 `images` 渠道 + `scene_type=3d_panorama` 参数,但只进全景节点下拉、不进普通图片下拉(Q4a,截图诉求)。
-- **轨道允许集**(写入校验依据,Q7a):`token → {chat, videos}`、`character → {audio}`、`call → {images, music, panorama}`、`second → {videos, sfx}`。校验规则:**capabilities 非空时必须是该行轨道允许集的子集**,越轨组合 admin PUT 400 拒绝(管理面统一错误形状 `{"error":{"code","message"}}`)。**空合法** = 不出现在任何下拉(Q6a 显式开启原则;Q7 的「非空」语义据此修正为「非空时校验」——空是合法状态,越轨才拒绝)。跨轨道多能力模型(既聊天又生图)在现行「一模型一行价、一行一轨道」计费下本不成立,校验拦下的全是配置手误。
+- **轨道允许集**(写入校验依据,Q7a):`token → {chat, videos}`、`character → {audio}`、`call → {images, music, panorama}`、`second → {videos, sfx}`。校验规则:**capabilities 非空时必须是该行轨道允许集的子集**,越轨组合 admin PUT 400 拒绝(管理面统一错误形状 `{"error":{"code","message"}}`)。**空合法** = 不出现在任何下拉(Q6a 显式开启原则;Q7 的「非空」语义据此修正为「非空时校验」——空是合法状态,越轨才拒绝)。跨轨道多能力模型(既聊天又生图)在现行「一模型一行价、一行一轨道」计费下本不成立,校验拦下的全是配置手误。**勘误(2026-12-19,99 号票)**:token 轨允许集改为 `{chat, videos, audio}`——按 Token 计费的台词合成(`qwen-audio-3.1-tts-flash`)出现后,`audio` 同时是 token 轨与字符轨的合法能力,「四集互不相交」不再成立;允许集约束的是「该轨道下能力是否合法」而非「能力唯一归属」。`/v1/audio/models` 的轨道过滤随之放宽为字符轨 ∪ token 轨(`prices` 仍是纯轨道投影);flash 的 `["audio"]` token 行不会漏进聊天/提示词目录(那两处要求 `chat` 能力)。
 - 不做自动探测:能力由管理员在后台手工配置,连通测试不猜模型能力。
 
 ### 目录端点:六端点统一「渠道能力 ∩ 计价轨道 ∩ 模型能力」三重交集(Q3a / Q5a)

@@ -58,6 +58,18 @@ Status: implemented(2026-10-26;feat/voice-tts)。定案背景:2026-10-26 grillin
 - `make test` + `make lint`;MySQL 集成 skip 语义不变。
 - 真 key 全链:design 创建 → DEPLOYING → OK 实际时长;clone(真实 10–20s 样本)创建与生效;UNDEPLOYED(违规描述,如模仿名人)真实报错文案;合成产物采样率/格式实测;**instruction 是否计费**(对账上游账单,决定口径是否放宽);日语等多语言在 `language_hints=["zh"]` 下的表现(决定是否开放);create 响应字段完备性(target_model/status/preview_audio 缺失时的行为 —— 现 adaptor 只校验 voice_id,status 缺失 canvas 侧 QueryVoice 会报错,留待真 key 实证)。
 
+## 勘误(2026-12-19,随 99 号票落地)
+
+本票 adaptor 的三个请求形状与官方契约不符,「验证点」里挂着的真 key 全链从未跑过,而测试的假上游是照实现写的,所以一直是绿的。依据官方三页原文(「Qwen-Audio-TTS HTTP API」「音色设计 API 参考」「Qwen-Audio 与 CosyVoice 音色复刻 HTTP API 参考」)逐字段对齐:
+
+- **业务字段全部嵌在 `input` 下**。定制端点 `{model:"voice-enrollment", input:{action, target_model, …}}`——没有顶层 `action`,更没有 `mode`(首版上送的扁平体是错的;`mode` 只在网关内分流)。设计:`voice_prompt` + `preview_text` + `prefix` + `language_hints:["zh"]` 与**顶层** `parameters{sample_rate:24000, response_format:"wav"}`;复刻:`audio` + `prefix`,**schema 无 `preview_text`**。合成端点 `{model, input:{text, voice, instruction?, language_hints, format, sample_rate}}`——**没有顶层 `parameters`**(首版把格式/采样率/语言提示放在 `parameters` 下)。
+- **网关校验收口**:复刻模式 `preview_text` 改为可选(上游不收此字段,网关不要求、不转发);设计模式仍必填 15–200。
+- **应答归一**(兑现「验证点」里的 create 响应字段完备性):厂商创建应答不带 `status` → 补 `DEPLOYING`;复刻创建只回 `voice_id` → 回填 `target_model`;`preview_audio.response_format → format`;复刻 API 的查询详情不带 `voice_id` → 按路径回填。
+- **usage 随行**:合成应答的 `usage` 原样透传(`input_tokens/output_tokens/total_tokens/characters`;flash 按 Token 计费、plus 按字符计费但同样回 Token 字段),响应 `usage` 在 `chars` 外增加 `input_tokens/output_tokens`。
+- 假上游改为严格镜像官方 schema(扁平体回 `400 InvalidParameter`),adaptor 若回退到旧形状测试即红。
+- **已知偏差(未修,待裁决)**:官方两个样例证明全角标点厂商计 1(`欢迎使用百炼语音合成。` = 21),本票的 `billableChars` 把 CJK 标点与全角形式计 2——高估几个百分点,不违反「不低估」但账实有差;上游实报的 `characters` 已记入用量快照的 `settle.upstream_chars` 供对账。修法二选一(字符轨改按上游 usage 实结,或 `wideRune` 收窄到纯汉字),见 99 号票「遗留」。
+- 部署侧动作至今未落地(渠道 audio 能力与映射、两行配价),随 99 号票一并补。
+
 ## Out of Scope(另票)
 
 - `list_voice` / `update_voice` 代理(台账以调用方为准);OpenAI 兼容 `/v1/audio/speech` 形状;SSE/WebSocket 流式合成与长文本(continue-task 20 万字);SSML;CosyVoice 等其他 TTS 系列(其 enrollment 体系是否同端点未查证);直连音频产物转存(同视频待补);连通测试加音色探测;per-channel 差异化价格。

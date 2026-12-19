@@ -568,6 +568,44 @@ func TestSpeechModelFollowsVoiceTarget(t *testing.T) {
 	}
 }
 
+// 99 号票:按 Token 计费的台词合成模型(token 轨)与字符轨同样能提交 ——
+// 画布提交预检认的是「能给台词合成计费的轨道」,不是字符轨本身;次轨照拒。
+func TestSpeechAcceptsTokenTrackModel(t *testing.T) {
+	env := newTestEnv(t)
+	seedCatalogs(t, env)
+	ctx := context.Background()
+	if _, err := env.prices.Upsert(ctx, pricing.Price{PublicModel: "speech-flash", Unit: pricing.UnitToken,
+		Capabilities: []string{"audio"},
+		Token:        &pricing.TokenPrice{InputMicrosPerMTokens: 1_500_000, OutputMicrosPerMTokens: 12_000_000, RatioMicros: 1_000_000}}); err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := env.voices.Create(ctx, voice.CreateInput{VoiceID: "v2", ChannelID: 3, TargetModel: "speech-flash",
+		Name: "旁白甲", SourceMode: "design", Status: "OK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", VoiceLedgerID: ledger.ID})
+	if err != nil {
+		t.Fatalf("token 轨台词合成模型应可提交: %v", err)
+	}
+	if task := storeStatus(t, env, got.ID); task.Model != "speech-flash" {
+		t.Fatalf("任务行 model = %q, want speech-flash", task.Model)
+	}
+
+	// 次轨的「合成模型」照旧拒:两条合成轨道之外。
+	if _, err := env.prices.Upsert(ctx, pricing.Price{PublicModel: "speech-call", Unit: pricing.UnitCall,
+		Call: &pricing.CallPrice{CNYPerCallMicros: 1_000}}); err != nil {
+		t.Fatal(err)
+	}
+	callLedger, err := env.voices.Create(ctx, voice.CreateInput{VoiceID: "v3", ChannelID: 3, TargetModel: "speech-call",
+		Name: "旁白乙", SourceMode: "design", Status: "OK"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.svc.GenerateSpeech(ctx, env.caller, SpeechInput{Text: "hi", VoiceLedgerID: callLedger.ID})
+	wantErr(t, err, http.StatusBadRequest, "model_not_priced")
+}
+
 // 公共参数的形状裁决:越界与自相矛盾的组合在落任何行之前拒。
 func TestPrepareRejectsBadCommonParams(t *testing.T) {
 	env := newTestEnv(t)

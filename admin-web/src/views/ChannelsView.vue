@@ -99,8 +99,9 @@ const isArk = computed(() => formState.type === 'volcengine-ark');
 // adaptor 拼接,46 号票勘误——不含 /v2),MVP 仅 videos 能力。
 const isMiniMax = computed(() => formState.type === 'minimax');
 
-// dashscope(46 号票):阿里云百炼的 DashScope 异步视频面,单百炼 API Key、
-// BaseURL 为工作空间域名根(不含路径),MVP 仅 videos 能力。
+// dashscope(46 号票):阿里云百炼 / 千问AI平台的 DashScope 面,单 API Key、
+// BaseURL 为域名根(不含路径,/api/v1/… 由 adaptor 拼接)。能力:videos
+// (异步视频面,46 号票)与 audio(音色定制/台词合成,56 号票)。
 const isDashScope = computed(() => formState.type === 'dashscope');
 
 // mureka(79 号票)与 minimax 同族:单 Bearer key、BaseURL 是裸域名
@@ -121,6 +122,7 @@ const baseUrlLabel = computed(() => {
   if (isMps.value) return '(可空,缺省 mps.tencentcloudapi.com)';
   if (isMureka.value) return '(裸域名,如 https://api.mureka.ai)';
   if (isAcestep.value) return '(必填,局域网直连地址)';
+  if (isDashScope.value) return '(域名根,不含路径)';
   return '(含版本路径)';
 });
 
@@ -156,7 +158,7 @@ const typeOptions = [
   { label: '腾讯云 MPS(配乐生成)', value: 'tencent-mps' },
   { label: '火山方舟 Ark(Seedance)', value: 'volcengine-ark' },
   { label: 'MiniMax(H3 视频生成)', value: 'minimax' },
-  { label: '阿里云百炼(DashScope 视频生成)', value: 'dashscope' },
+  { label: '阿里云百炼 / 千问AI平台(DashScope)', value: 'dashscope' },
   { label: 'Mureka(同曲换词 Song Edit)', value: 'mureka' },
   { label: 'ACE-Step(自托管)', value: 'acestep' },
 ];
@@ -718,9 +720,12 @@ function secretSummary(ch: Channel): string {
             class="mb-2 mt-0 text-neutral-500"
           >
             dashscope 实现生视频(videos)与音频(audio:音色定制/台词合成,
-            56 号票),BaseURL 填百炼工作空间域名根
-            (如 https://xxxx.cn-beijing.maas.aliyuncs.com,不含路径);密钥为
-            百炼 API Key;勾选其他能力不会被转发。
+            56 号票),BaseURL 填域名根、不含路径(/api/v1/… 由网关拼接):
+            千问AI平台 https://cn-beijing.maas.qianwenaiapi.com,或百炼业务
+            空间 https://xxxx.cn-beijing.maas.aliyuncs.com;密钥为对应平台的
+            API Key。要用音色与台词合成,模型映射需含 voice-enrollment 与
+            合成模型(如 qwen-audio-3.1-tts-plus / qwen-audio-3.1-tts-flash,
+            均同名);勾选其他能力不会被转发。
           </p>
           <p
             v-else-if="isMps"

@@ -66,11 +66,12 @@ func (h *Handlers) ListModels(c *gin.Context) {
 }
 
 // AudioModels answers GET /v1/audio/models (57 号票):启用渠道中带 audio
-// 能力的 model_map 并集,与字符轨配价(unit=character)取交集 —— 目录只列
-// 「能被某条 audio 渠道服务、已按字符配价且声明了 audio 模型能力」的合成
-// 模型,价格随行走 PriceSummary(38 号票),画布的 /audio-models 以服务级
-// key 代理本端点。voice-enrollment(定制的调度与计费键,次轨)不进目录
-// —— 它不是合成模型,音色创建的表单按 target_model 选型。
+// 能力的 model_map 并集,与「能计台词合成费」的配价取交集 —— 目录只列
+// 「能被某条 audio 渠道服务、已按字符轨(56 号票)或 token 轨(99 号票)
+// 配价且声明了 audio 模型能力」的合成模型,价格随行走 PriceSummary(38 号
+// 票),画布的 /audio-models 以服务级 key 代理本端点。voice-enrollment
+// (定制的调度与计费键,次轨)不进目录 —— 它不是合成模型,音色创建的表单
+// 按 target_model 选型。
 // 88 号票:三重交集 = 渠道能力 ∩ 计价轨道 ∩ 模型能力;prices 摘要维持
 // 该端点的轨道投影、不按能力收窄,只收窄 models 名单。
 func (h *Handlers) AudioModels(c *gin.Context) {
@@ -96,7 +97,7 @@ func (h *Handlers) AudioModels(c *gin.Context) {
 	models := make([]string, 0, len(prices))
 	summaries := make(map[string]pricing.PriceSummary, len(prices))
 	for _, p := range prices {
-		if p.Unit != pricing.UnitCharacter || p.Character == nil {
+		if !p.SpeechTrack() {
 			continue
 		}
 		summaries[p.PublicModel] = p.Summary() // 轨道投影,不按能力/渠道收窄

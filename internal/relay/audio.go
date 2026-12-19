@@ -4,9 +4,10 @@
 // 启用 → audio 能力 → 模型映射命中,不满足各给明确 OpenAI error code;
 // 熔断语义照「调度与熔断」:上游临时失败(传输错/限流/5xx/坏 2xx)记该渠道
 // 熔断账并直接失败(预扣原退 + upstream_error 留痕透传),上游 4xx 透传不
-// 记熔断账。计费两轨:enrollment 次轨照生图链(预扣 → 实结 → 失败退款),
-// speech 字符轨预扣即实结(字符数服务端自算,见 audiochars.go);query/
-// delete 是管理动作,不计费不落用量行。
+// 记熔断账。计费:enrollment 次轨照生图链(预扣 → 实结 → 失败退款);
+// 台词合成按模型所配轨道结算 —— 字符轨服务端自算、预扣即实结(见
+// audiochars.go),token 轨按保守上界预扣、成功后按上游实报 token 多退少补
+// (见 audiotoken.go,99 号票);query/delete 是管理动作,不计费不落用量行。
 package relay
 
 import (
@@ -27,7 +28,6 @@ import (
 	"github.com/gachal/InfiniteChance/internal/apikey"
 	"github.com/gachal/InfiniteChance/internal/channel"
 	"github.com/gachal/InfiniteChance/internal/pricing"
-	"github.com/gachal/InfiniteChance/internal/usage"
 )
 
 // enrollmentModel is the public scheduling and billing key of 音色定制
@@ -214,9 +214,10 @@ func (h *Handlers) audioVoiceAction(c *gin.Context, action string, call func(ctx
 }
 
 // CreateSpeech relays POST /v1/audio/speech: validate → pin the channel →
-// price(字符轨)→ 服务端自算字符数预扣(预扣即实结)→ the single attempt
-// → settle-or-refund。响应 {audio:{url}, usage:{chars}}(chars 为服务端
-// 计费口径,供对账;上游产物是约 24h 临时地址,转存由调用方负责)。
+// price(按模型所配轨道)→ 预扣 → the single attempt → settle-or-refund。
+// 响应 {audio:{url}, usage:{chars, input_tokens?, output_tokens?}}(chars 为
+// 服务端计费口径供对账,token 字段是上游实报、有则带;上游产物是约 24h
+// 临时地址,转存由调用方负责)。
 func (h *Handlers) CreateSpeech(c *gin.Context) {
 	key, _ := apikey.KeyFrom(c)
 
@@ -263,16 +264,27 @@ func (h *Handlers) CreateSpeech(c *gin.Context) {
 		h.failInternal(c, err)
 		return
 	}
-	if price.Unit != pricing.UnitCharacter || price.Character == nil {
+	if !price.SpeechTrack() {
 		apierr.OpenAI(c, http.StatusBadRequest, CodeModelNotPriced, TypeInvalidRequestError,
-			"The model '"+req.Model+"' is not priced for character billing.")
+			"The model '"+req.Model+"' is not priced for speech billing (character or token track).")
 		return
 	}
 
-	// 计费字符数服务端自算(基数 = text + instruction 之和),预扣即实结。
+	// 计费口径按模型所配轨道分叉(99 号票)。chars 是两条轨道共用的请求事实
+	// (基数 = text + instruction 之和):字符轨的计费量、token 轨的对账量。
+	// 字符轨服务端自算,预扣即实结;token 轨按保守上界估算预扣,成功后按上游
+	// 实报 token 多退少补(结算见 deliverSpeech)。
 	chars := billableChars(req.Text) + billableChars(req.Instruction)
-	reserved := price.Character.ChargeMicros(chars)
-	snapshot, err := price.CharacterSnapshot(chars)
+	var reserved int64
+	var snapshot []byte
+	if price.Unit == pricing.UnitToken {
+		estInput, estOutput := estimateSpeechTokens(req.Text, req.Instruction)
+		reserved = price.Token.ChargeMicros(estInput, estOutput)
+		snapshot, err = speechTokenSnapshot(price, chars, estInput, estOutput)
+	} else {
+		reserved = price.Character.ChargeMicros(chars)
+		snapshot, err = price.CharacterSnapshot(chars)
+	}
 	if err != nil {
 		// 轨道守卫已保证单位,这里只可能是编码失败;快照留空要留痕。
 		log.Printf("relay: price snapshot for %s: %v", price.PublicModel, err)
@@ -301,15 +313,7 @@ func (h *Handlers) CreateSpeech(c *gin.Context) {
 			return upstream, uerr
 		},
 		func(run *failoverRunner, at attempt, upstream *UpstreamResponse) {
-			// 量列存服务端计费字符数;实结 = 预扣,零差额不动账。
-			run.settle(at, p.reserved, time.Since(p.started).Milliseconds(), func(l *usage.Log) {
-				l.CompletionTokens = chars
-			})
-			audioURL, _ := parseSpeechAudioURL(upstream.Body)
-			c.JSON(http.StatusOK, gin.H{
-				"audio": gin.H{"url": audioURL},
-				"usage": gin.H{"chars": chars},
-			})
+			deliverSpeech(c, run, at, p, chars, upstream)
 		})
 }
 
@@ -394,7 +398,8 @@ func (h *Handlers) audioPinned(c *gin.Context, p *prepared, ch channel.Channel, 
 
 // validateVoiceRequest enforces the create contract: mode 互斥必填
 // (design → voice_prompt,clone → audio 且仅 http(s))、长度上限、prefix
-// 形状(缺省自动生成 ≤10 位字母数字)。
+// 形状(缺省自动生成 ≤10 位字母数字)。preview_text 只在设计模式必填 ——
+// 复刻模式上游 schema 没有这个字段(56 号票勘误)。
 func validateVoiceRequest(req *voiceRequest) error {
 	req.TargetModel = strings.TrimSpace(req.TargetModel)
 	if req.TargetModel == "" {
@@ -433,8 +438,13 @@ func validateVoiceRequest(req *voiceRequest) error {
 		return errors.New("'mode' must be 'design' or 'clone'.")
 	}
 
-	if n := utf8.RuneCountInString(req.PreviewText); n < minPreviewTextRunes || n > maxPreviewTextRunes {
-		return fmt.Errorf("The 'preview_text' parameter must be %d–%d characters.", minPreviewTextRunes, maxPreviewTextRunes)
+	// preview_text 是设计模式的必填项(预览音频朗读的文本,15–200 字);
+	// 复刻模式上游 schema 没有这个字段 —— 网关不要求、不转发(传了也
+	// 忽略),56 号票勘误。
+	if req.Mode == voiceModeDesign {
+		if n := utf8.RuneCountInString(req.PreviewText); n < minPreviewTextRunes || n > maxPreviewTextRunes {
+			return fmt.Errorf("The 'preview_text' parameter must be %d–%d characters.", minPreviewTextRunes, maxPreviewTextRunes)
+		}
 	}
 	req.Prefix = strings.TrimSpace(req.Prefix)
 	if req.Prefix == "" {

@@ -163,9 +163,13 @@ type taskJSON struct {
 	VideoURL      string   `json:"video_url"`
 	// Chars 是台词合成(kind=tts)的服务端计费字符数,其余 kind 恒 0
 	// (评审 F2:编辑器回填音频节点的元数据配对)。
-	Chars     int64     `json:"chars"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Chars int64 `json:"chars"`
+	// InputTokens/OutputTokens 是 token 轨台词合成(99 号票)的上游实报
+	// 用量;其余 kind 与字符轨合成恒省略。
+	InputTokens  int64     `json:"input_tokens,omitempty"`
+	OutputTokens int64     `json:"output_tokens,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 func toTaskJSON(t Task) taskJSON {
@@ -176,6 +180,7 @@ func toTaskJSON(t Task) taskJSON {
 		Lyrics: t.Lyrics, Instrumental: t.Instrumental, CoverStrength: t.CoverStrength,
 		Status: t.Status, Attempts: t.Attempts, Error: t.Error, AssetID: t.AssetID,
 		ImageURL: t.ImageURL, VideoURL: t.VideoURL, Chars: t.VoiceSpec.Chars,
+		InputTokens: t.VoiceSpec.InputTokens, OutputTokens: t.VoiceSpec.OutputTokens,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }

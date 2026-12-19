@@ -125,6 +125,19 @@ type VoiceSpec struct {
 	// 口径):任务成功时随终态落行,任务列表带出给编辑器回填音频节点的
 	// 元数据(27 号票产物-元数据配对家族;评审 F2)。
 	Chars int64 `json:"chars,omitempty"`
+	// InputTokens/OutputTokens 是上游实报的合成 token 用量(99 号票):仅
+	// 厂商回报时非零,token 轨模型的计费量;存行对账,前端不消费。
+	InputTokens  int64 `json:"input_tokens,omitempty"`
+	OutputTokens int64 `json:"output_tokens,omitempty"`
+}
+
+// TtsUsage is one 台词合成 call's gateway usage(对账用,存行不作准):
+// Chars 恒在 —— 字符轨的计费量、token 轨的参考量;InputTokens/OutputTokens
+// 是上游实报,厂商未报时为零。
+type TtsUsage struct {
+	Chars        int64 `json:"chars"`
+	InputTokens  int64 `json:"input_tokens,omitempty"`
+	OutputTokens int64 `json:"output_tokens,omitempty"`
 }
 
 // encodeVoiceSpec serializes the spec for its column; a zero spec lands as
@@ -362,10 +375,10 @@ type Store interface {
 	FinalizeVoiceSuccess(ctx context.Context, id string, in voice.CreateInput, preview *asset.Asset) (Task, bool, error)
 	// FinalizeTtsSuccess inserts the audio asset and closes the task
 	// succeeded in one transaction;产物地址只落素材行(任务行不设音频
-	// URL 列,回填音频节点由前端按 asset_id 拼内容寻址路径)。chars 是
-	// 网关的服务端计费字符数,随终态并入 voice_spec(评审 F2:任务列表
-	// 带出,编辑器回填音频节点元数据)。
-	FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, chars int64) (Task, bool, error)
+	// URL 列,回填音频节点由前端按 asset_id 拼内容寻址路径)。usage 是网关
+	// 回报的台词合成用量,随终态并入 voice_spec(评审 F2:任务列表带出,
+	// 编辑器回填音频节点元数据)。
+	FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, usage TtsUsage) (Task, bool, error)
 	// FinalizeMusicSuccess is the music twin of FinalizeTtsSuccess (60 号
 	// 票):kind=audio 素材行与任务终态同事务,voice_spec 一列不动(配乐
 	// 的事实都在任务行的 prompt/model 列,前端按 source 判别回填)。

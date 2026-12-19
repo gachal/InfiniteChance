@@ -57,15 +57,15 @@ type SpeechRequest struct {
 }
 
 // SpeechResult carries the artifact's temporary address (约 24h,转存由
-// worker 负责)与网关的服务端计费字符数(对账口径,存日志不作准)。
+// worker 负责)与网关回报的用量(TtsUsage,canvastask.go)。
 type SpeechResult struct {
 	AudioURL string
-	Chars    int64
+	Usage    TtsUsage
 }
 
-// AudioModelCatalog is the /v1/audio/models 目录:字符轨配价且 audio 能力
-// 渠道可服务的合成模型,价格随行走 PriceSummary(38 号票),canvas 的
-// /audio-models 原样透传。
+// AudioModelCatalog is the /v1/audio/models 目录:字符轨或 token 轨配价且
+// audio 能力渠道可服务的合成模型,价格随行走 PriceSummary(38 号票),
+// canvas 的 /audio-models 原样透传。
 type AudioModelCatalog struct {
 	Models []string
 	Prices map[string]pricing.PriceSummary
@@ -212,9 +212,10 @@ func (c *Client) DeleteVoice(ctx context.Context, channelID int64, voiceID, sour
 	return nil
 }
 
-// SynthesizeSpeech calls POST /v1/audio/speech (synchronous, 字符轨计费
-// 在网关侧预扣即实结) and answers the artifact's temporary URL plus the
-// server-side billable character count.
+// SynthesizeSpeech calls POST /v1/audio/speech (synchronous, 计费在网关侧
+// 按模型所配轨道结算:字符轨预扣即实结、token 轨按上游 usage 多退少补)
+// and answers the artifact's temporary URL plus the gateway-reported usage
+// (服务端计费字符数恒在,上游实报 token 有则带)。
 func (c *Client) SynthesizeSpeech(ctx context.Context, req SpeechRequest) (SpeechResult, error) {
 	body := struct {
 		Model       string `json:"model"`
@@ -254,9 +255,7 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, req SpeechRequest) (Speec
 		Audio *struct {
 			URL string `json:"url"`
 		} `json:"audio"`
-		Usage *struct {
-			Chars int64 `json:"chars"`
-		} `json:"usage"`
+		Usage *TtsUsage `json:"usage"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return SpeechResult{}, fmt.Errorf("gateway response not JSON: %w", err)
@@ -268,15 +267,15 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, req SpeechRequest) (Speec
 	if url == "" {
 		return SpeechResult{}, fmt.Errorf("gateway delivered no audio url")
 	}
-	var chars int64
+	var out TtsUsage
 	if parsed.Usage != nil {
-		chars = parsed.Usage.Chars
+		out = *parsed.Usage
 	}
-	return SpeechResult{AudioURL: url, Chars: chars}, nil
+	return SpeechResult{AudioURL: url, Usage: out}, nil
 }
 
-// ListAudioModels calls GET /v1/audio/models — the 字符轨合成模型目录
-// (audio 能力渠道 ∩ 配价模型,带价)。
+// ListAudioModels calls GET /v1/audio/models — the 合成模型目录(字符轨 ∪
+// token 轨配价 ∩ audio 能力渠道,带价)。
 func (c *Client) ListAudioModels(ctx context.Context) (AudioModelCatalog, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		c.BaseURL+"/v1/audio/models", nil)

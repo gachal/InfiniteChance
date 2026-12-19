@@ -203,7 +203,7 @@ func (f *fakeTasks) FinalizeVoiceSuccess(_ context.Context, _ string, _ voice.Cr
 	return canvastask.Task{}, false, nil
 }
 
-func (f *fakeTasks) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, chars int64) (canvastask.Task, bool, error) {
+func (f *fakeTasks) FinalizeTtsSuccess(ctx context.Context, id string, a asset.Asset, usage canvastask.TtsUsage) (canvastask.Task, bool, error) {
 	return f.FinalizeSuccess(ctx, id, a)
 }
 
@@ -436,7 +436,7 @@ func (g *okGateway) QueryVoice(context.Context, int64, string, string) (string, 
 func (g *okGateway) DeleteVoice(context.Context, int64, string, string) error { return nil }
 
 func (g *okGateway) SynthesizeSpeech(context.Context, canvastask.SpeechRequest) (canvastask.SpeechResult, error) {
-	return canvastask.SpeechResult{AudioURL: g.url, Chars: 6}, nil
+	return canvastask.SpeechResult{AudioURL: g.url, Usage: canvastask.TtsUsage{Chars: 6}}, nil
 }
 
 func (g *okGateway) ListAudioModels(context.Context) (canvastask.AudioModelCatalog, error) {
