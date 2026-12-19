@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -16,8 +15,8 @@ import (
 
 	"github.com/gachal/InfiniteChance/internal/apierr"
 	"github.com/gachal/InfiniteChance/internal/asset"
-	"github.com/gachal/InfiniteChance/internal/channel"
 	"github.com/gachal/InfiniteChance/internal/canvas"
+	"github.com/gachal/InfiniteChance/internal/channel"
 	"github.com/gachal/InfiniteChance/internal/character"
 	"github.com/gachal/InfiniteChance/internal/pricing"
 	"github.com/gachal/InfiniteChance/internal/prompttemplate"
@@ -152,29 +151,10 @@ func RegisterRoutes(group *gin.RouterGroup, h *Handlers) {
 	group.POST("/:id/translate-lyrics", h.TranslateLyrics)
 }
 
-type generateInput struct {
-	NodeID string `json:"node_id"`
-	// TemplateID 可选(29 号票技能改为可选):0/缺省 = 未选技能,用内置
-	// 通用「提示词书写」指令作首条;> 0 按技能目录裁决存在与启用。
-	TemplateID int64        `json:"template_id"`
-	Topic      string       `json:"topic"`
-	Model      string       `json:"model"`
-	History    []chatTurnIn `json:"history"`
-	// Media 是本轮输入携带的媒体附件(32 号票):素材内容寻址路径或厂商
-	// http(s) 地址,服务端解出 LLM 可达地址;历史轮的媒体随各轮自带。
-	Media []chatMediaIn `json:"media"`
-	// CharacterIDs 是本轮注入的角色(52 号票,可选):按选择序逐个取最新
-	// 角色数据渲染「【角色设定】」段拼进首条指令;空/缺省 = 不注入。
-	// 历史固化(52 号票)后它只在会话首轮(或注入配置变更后的首轮)上送
-	// —— 后续轮次改带 CharacterSection 回传已固化文本。
-	CharacterIDs []int64 `json:"character_ids"`
-	// CharacterSection 是已固化的「【角色设定】」段(52 号票历史固化,
-	// 可选):客户端把首轮响应带回的设定段随节点 data 持久,后续轮次原样
-	// 回传,服务端逐字复用、不再访问角色目录 —— 会话中途角色改名/改设定
-	// 乃至删除都不影响已发生对话;空 = 按 CharacterIDs 取最新数据渲染
-	// (新会话/注入配置变更后的首轮)。非空时优先于 CharacterIDs。
-	CharacterSection string `json:"character_section"`
-}
+// generateInput 的导出形(GenerateInput)与 reverseInput / analyzeInput /
+// translateLyricsInput(ReverseInput / AnalyzeInput / TranslateInput)在
+// core.go —— 98 号票 WP-E 把四个动作的核心抽成可被 Agent 面直调的服务
+// 函数,gin 层只负责绑定路径 id、装载作用域与序列化应答。
 
 // chatMediaIn is one media attachment on a conversation turn (32 号票):
 // ref 是素材内容寻址路径或厂商 http(s) 地址,kind 声明 image|video。
@@ -327,163 +307,9 @@ func conversationMessages(instructionText string, characterSection string, histo
 	return msgs
 }
 
-// generatePrep 是 Generate 与 GenerateStream 共用的前置产物(31 号票):
-// 流式与同步的校验完全同套 —— 校验不过回答 JSON 错误,流不能开始。
-type generatePrep struct {
-	canvasID int64
-	// ipID 是画布归属的 IP(50 号票,画布必归属):Agent 工具循环以它
-	// 给工具划作用域(66 号票,库表类工具严格限本 IP)。
-	ipID   int64
-	nodeID string
-	instructionText string
-	// usedBuiltin 记录首条指令是否为内置缺省(未选技能):Agent 循环据此
-	// 换用 agent 专用缺省指令(66 号票,导演人设已由 system 提示词承载,
-	// 不再借用「提示词工程师」人设);技能注入不受影响。
-	usedBuiltin bool
-	// characterSection 是本轮注入的「【角色设定】」段(52 号票):已过
-	// 存在性与 IP 归属校验,空 = 未注入。
-	characterSection string
-	history          []chatTurnIn
-	// currentMedia 是本轮输入的媒体(32 号票):已解出 LLM 可达地址。
-	currentMedia []MediaPart
-	topic        string
-	model        string
-}
-
-// prepareGenerate runs the whole validation prologue the two prompt
-// generation endpoints share: canvas exists, gateway configured, body and
-// history well-formed, skill (optional) present and enabled, model priced.
-// Every failure is answered as the admin-API JSON error before any response
-// body of the caller's shape is committed.
-func (h *Handlers) prepareGenerate(c *gin.Context) (generatePrep, bool) {
-	canvasID, ok := bindID(c)
-	if !ok {
-		return generatePrep{}, false
-	}
-	cv, err := h.Canvases.Get(c.Request.Context(), canvasID)
-	if err != nil {
-		h.failCanvas(c, err)
-		return generatePrep{}, false
-	}
-	if !h.requireGateway(c) {
-		return generatePrep{}, false
-	}
-
-	var in generateInput
-	if err := c.ShouldBindJSON(&in); err != nil {
-		apierr.InvalidRequest(c, "请求体必须是 {template_id?, topic, model} JSON")
-		return generatePrep{}, false
-	}
-	nodeID := strings.TrimSpace(in.NodeID)
-	if utf8.RuneCountInString(nodeID) > maxNodeIDRunes {
-		apierr.InvalidRequest(c, "node_id 最多 128 个字符")
-		return generatePrep{}, false
-	}
-	if in.TemplateID < 0 {
-		apierr.InvalidRequest(c, "template_id 必须是非负整数,0 表示不选技能")
-		return generatePrep{}, false
-	}
-	topic := strings.TrimSpace(in.Topic)
-	if topic == "" {
-		apierr.InvalidRequest(c, "topic 不能为空")
-		return generatePrep{}, false
-	}
-	if utf8.RuneCountInString(topic) > maxTopicRunes {
-		apierr.InvalidRequest(c, "topic 最多 4000 个字符")
-		return generatePrep{}, false
-	}
-	model := strings.TrimSpace(in.Model)
-	if model == "" {
-		apierr.InvalidRequest(c, "model 不能为空")
-		return generatePrep{}, false
-	}
-	if utf8.RuneCountInString(model) > pricing.ModelNameRunes {
-		apierr.InvalidRequest(c, "model 名最多 200 个字符")
-		return generatePrep{}, false
-	}
-	history, err := normalizeHistory(in.History)
-	if err != nil {
-		apierr.InvalidRequest(c, err.Error())
-		return generatePrep{}, false
-	}
-	// 本轮输入的媒体附件(32 号票):与历史轮同套形状校验 —— media 只
-	// 挂 user 轮的规则对本轮天然成立,assistant 轮的拒绝只在 history 里。
-	currentTurnMedia, err := normalizeTurnMedia(in.Media)
-	if err != nil {
-		apierr.InvalidRequest(c, err.Error())
-		return generatePrep{}, false
-	}
-
-	// 角色设定注入(52 号票 + 历史固化):固化段非空时逐字使用 —— 它是
-	// 本会话已发送轮次的设定文本(历史事实),角色后改不影响已发生对话,
-	// 不再访问角色目录(角色已删照常回放);空 = 按 character_ids 取最新
-	// 角色数据渲染(新会话/注入配置变更后的首轮)。两者同给时固化段优先。
-	characterSection := strings.TrimSpace(in.CharacterSection)
-	if utf8.RuneCountInString(characterSection) > maxCharacterSectionRunes {
-		apierr.InvalidRequest(c, fmt.Sprintf("character_section 最多 %d 个字符", maxCharacterSectionRunes))
-		return generatePrep{}, false
-	}
-	if characterSection == "" {
-		characterSection, ok = h.resolveCharacterSection(c, cv.IPID, in.CharacterIDs)
-		if !ok {
-			return generatePrep{}, false
-		}
-	}
-
-	// 32 号票:history 与本轮的媒体逐条解引用(http(s) 直传 / 内容寻址
-	// 解出素材真实地址并校验 kind / data: URI 拒绝,17 号票同套)。历史
-	// 媒体全量重发,任何一条解不出 LLM 可达地址都整单拒绝 —— 流前校验,
-	// 照旧回答 JSON 错误、流不开始;历史素材被删时文案指路开新会话。
-	for i := range history {
-		resolved, ok := h.resolveMediaRefs(c, history[i].Media, "history 里的媒体引用")
-		if !ok {
-			return generatePrep{}, false
-		}
-		history[i].resolved = resolved
-	}
-	currentMedia, ok := h.resolveMediaRefs(c, currentTurnMedia, "media")
-	if !ok {
-		return generatePrep{}, false
-	}
-
-	// 技能可选(29 号票):未选技能时首条指令用内置通用「提示词书写」,
-	// 不查模板目录 —— 会话没有技能依赖,换技能才开新会话是编辑器语义。
-	instructionText := builtinPromptInstruction
-	if in.TemplateID > 0 {
-		tpl, err := h.Templates.Get(c.Request.Context(), in.TemplateID)
-		if errors.Is(err, prompttemplate.ErrNotFound) {
-			apierr.NotFound(c, "技能不存在或已被删除")
-			return generatePrep{}, false
-		}
-		if err != nil {
-			h.failStore(c, err)
-			return generatePrep{}, false
-		}
-		if !tpl.Enabled {
-			apierr.Write(c, http.StatusBadRequest, "template_disabled", "技能已停用")
-			return generatePrep{}, false
-		}
-		instructionText = tpl.Template
-	}
-
-	// 发起前先看价:模型没有按 token 计价时,聊天注定被网关拒绝 ——
-	// 让用户立刻知道,而不是干等一次注定失败的上游调用。
-	if !h.chatModelPriced(c, model) {
-		return generatePrep{}, false
-	}
-	return generatePrep{
-		canvasID:         canvasID,
-		ipID:             cv.IPID,
-		nodeID:           nodeID,
-		instructionText:  instructionText,
-		usedBuiltin:      in.TemplateID == 0,
-		characterSection: characterSection,
-		history:          history,
-		currentMedia:     currentMedia,
-		topic:            topic,
-		model:            model,
-	}, true
-}
+// generatePrep 与 prepareGenerate(校验前置)在 core.go —— 三个生成端点
+// (同步/流式/Agent 工具循环)共用同一套 ctx 版前置,gin 层装载作用域后
+// 调它,校验失败经 apierr.Respond 落成与既有形状逐字相同的 JSON 错误。
 
 // characterSectionHeader 是每个角色的设定段首行标记(52 号票票面形状)。
 const characterSectionHeader = "【角色设定】"
@@ -503,73 +329,34 @@ func characterSection(ch character.Character) string {
 	return b.String()
 }
 
-// resolveCharacterSection validates the request's character_ids and renders
-// them into the injected section (52 号票):逐个校验存在(404
-// character_not_found)与 IP 归属(character.ip_id == canvas.ip_id,400
-// character_ip_mismatch),按请求序各渲染一段、段间空行分隔 —— 选择序即
-// 注入序。任何一条不过都整单拒绝(流前校验,31 号票纪律)。
-func (h *Handlers) resolveCharacterSection(c *gin.Context, canvasIPID int64, ids []int64) (string, bool) {
-	if len(ids) == 0 {
-		return "", true
-	}
-	if len(ids) > maxCharacterIDsPerRequest {
-		apierr.InvalidRequest(c, fmt.Sprintf("character_ids 最多 %d 个角色", maxCharacterIDsPerRequest))
-		return "", false
-	}
-	if h.Characters == nil {
-		h.failStore(c, errors.New("promptgen: character store not wired"))
-		return "", false
-	}
-	sections := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if id < 1 {
-			apierr.InvalidRequest(c, "character_ids 里的角色 id 必须是正整数")
-			return "", false
-		}
-		ch, err := h.Characters.GetCharacter(c.Request.Context(), id)
-		if errors.Is(err, character.ErrCharacterNotFound) {
-			apierr.Write(c, http.StatusNotFound, "character_not_found", "角色不存在或已被删除")
-			return "", false
-		}
-		if err != nil {
-			h.failStore(c, err)
-			return "", false
-		}
-		if ch.IPID != canvasIPID {
-			apierr.Write(c, http.StatusBadRequest, "character_ip_mismatch", "角色不属于该画布所在的 IP 企划")
-			return "", false
-		}
-		sections = append(sections, characterSection(ch))
-	}
-	return strings.Join(sections, "\n\n"), true
-}
+// resolveCharacterSection 在 core.go(98 号票 WP-E 抽出的 ctx 版,归属基准
+// 改按 scope.IPID,自由作用域 IPID=0 时 character_ids 必空)。
 
 // Generate renders the chosen template with the topic and relays it through
 // the gateway chat surface. The text comes back to the editor synchronously:
 // prompt generation is an ordinary chat call, not a task — nothing queues,
-// nothing polls, and the node write happens client-side via autosave.
+// nothing polls, and the node write happens client-side via autosave. 核心
+// 在 GenerateText(core.go),这里只剩绑定与应答。
 func (h *Handlers) Generate(c *gin.Context) {
-	prep, ok := h.prepareGenerate(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
 		return
 	}
-
-	result, err := h.Gateway.GenerateChat(c.Request.Context(), ChatRequest{
-		Model:        prep.model,
-		Conversation: conversationMessages(prep.instructionText, prep.characterSection, prep.history, prep.topic, prep.currentMedia),
-		Source:       canvasSource(prep.canvasID, prep.nodeID, "prompt"),
-	})
+	var in GenerateInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apierr.InvalidRequest(c, "请求体必须是 {template_id?, topic, model} JSON")
+		return
+	}
+	scope.NodeID = in.NodeID
+	result, err := h.GenerateText(c.Request.Context(), h.Gateway, scope, in)
 	if err != nil {
-		// 上游失败原样透出:额度不足、模型不可用等都是用户可行动的信息,
-		// 网关已按聊天轨完成记账/退款,这里只负责把原因带到编辑器。
-		log.Printf("promptgen: %s %s: gateway: %v", c.Request.Method, c.Request.URL.Path, err)
-		apierr.Write(c, http.StatusBadGateway, "upstream_error", err.Error())
+		apierr.Respond(c, err)
 		return
 	}
 	// 响应随行带回本轮实际注入的设定段(52 号票历史固化):首轮注入时
 	// 编辑器把它持久进节点 data,后续轮次原样回传 —— 渲染只在服务端,
 	// 客户端只搬运。未注入时为空串。
-	c.JSON(http.StatusOK, gin.H{"text": result.Content, "character_section": prep.characterSection})
+	c.JSON(http.StatusOK, gin.H{"text": result.Text, "character_section": result.CharacterSection})
 }
 
 // sseDataFrame 是一帧 SSE data 事件的前缀;载荷恒为 JSON(换行已转义),
@@ -586,8 +373,19 @@ var sseDataFrame = []byte("data: ")
 // 已下发的增量不回收 —— 编辑器保留部分文本,不追加历史不投递;网关已按
 // 聊天轨完成记账/退款。
 func (h *Handlers) GenerateStream(c *gin.Context) {
-	prep, ok := h.prepareGenerate(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
+		return
+	}
+	var in GenerateInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apierr.InvalidRequest(c, "请求体必须是 {template_id?, topic, model} JSON")
+		return
+	}
+	scope.NodeID = in.NodeID
+	prep, err := h.prepareGenerate(c.Request.Context(), h.Gateway, scope, in)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -615,7 +413,7 @@ func (h *Handlers) GenerateStream(c *gin.Context) {
 		}
 	}
 
-	err := h.Gateway.StreamChat(c.Request.Context(), ChatRequest{
+	err = h.Gateway.StreamChat(c.Request.Context(), ChatRequest{
 		Model:        prep.model,
 		Conversation: conversationMessages(prep.instructionText, prep.characterSection, prep.history, prep.topic, prep.currentMedia),
 		Source:       canvasSource(prep.canvasID, prep.nodeID, "prompt"),
@@ -638,35 +436,7 @@ func (h *Handlers) GenerateStream(c *gin.Context) {
 	writeEvent(sseDoneMarker)
 }
 
-// chatModelPriced guards both chat-driven actions: a model without a token
-// price is refused before the call (未配置价格的模型一律拒绝,不做静默兜底).
-func (h *Handlers) chatModelPriced(c *gin.Context, model string) bool {
-	price, err := h.Models.ByModel(c.Request.Context(), model)
-	if errors.Is(err, pricing.ErrNotFound) {
-		apierr.Write(c, http.StatusBadRequest, "model_not_priced",
-			"模型 "+model+" 未配置 token 计价,请先在管理端配置价格")
-		return false
-	}
-	if err != nil {
-		h.failStore(c, err)
-		return false
-	}
-	if price.Unit != pricing.UnitToken || price.Token == nil {
-		apierr.Write(c, http.StatusBadRequest, "model_not_priced",
-			"模型 "+model+" 不是 token 计价的聊天模型")
-		return false
-	}
-	return true
-}
-
-// reverseInput is one video-to-prompt request. video_url 是视频节点持有的
-// 地址:厂商 http(s) 地址原样透传,或素材内容寻址路径(厂商回 b64 时节点
-// 落的地址)由服务端解出素材行的地址。
-type reverseInput struct {
-	NodeID   string `json:"node_id"`
-	VideoURL string `json:"video_url"`
-	Model    string `json:"model"`
-}
+// chatModelPriced 在 core.go(98 号票 WP-E 抽出的 ctx 版)。
 
 // reverseInstruction is the fixed analysis brief for video-to-prompt (13 号
 // 票). 与 generate-prompt 不同,这里没有模板依赖 —— 反推的诉求恒定:把
@@ -680,81 +450,24 @@ const reverseInstruction = "请分析这段视频,反推出一段可直接用于
 // the video rides to a vision-capable chat model as a video_url content part
 // through the gateway's chat surface — 同步聊天调用而非画布任务,用量按
 // token 计费入网关用量日志(来源标记区分反推)。文本回到编辑器,由它落为
-// 新的提示词节点衔接后续生图/生视频动作。
+// 新的提示词节点衔接后续生图/生视频动作。核心在 ReverseText(core.go)。
 func (h *Handlers) Reverse(c *gin.Context) {
-	canvasID, ok := bindID(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
 		return
 	}
-	if _, err := h.Canvases.Get(c.Request.Context(), canvasID); err != nil {
-		h.failCanvas(c, err)
-		return
-	}
-	if !h.requireGateway(c) {
-		return
-	}
-
-	var in reverseInput
+	var in ReverseInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apierr.InvalidRequest(c, "请求体必须是 {video_url, model} JSON")
 		return
 	}
-	nodeID := strings.TrimSpace(in.NodeID)
-	if utf8.RuneCountInString(nodeID) > maxNodeIDRunes {
-		apierr.InvalidRequest(c, "node_id 最多 128 个字符")
-		return
-	}
-	videoRef := strings.TrimSpace(in.VideoURL)
-	if videoRef == "" {
-		apierr.InvalidRequest(c, "video_url 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(videoRef) > maxMediaRefRunes {
-		apierr.InvalidRequest(c, "video_url 最多 4096 个字符")
-		return
-	}
-	model := strings.TrimSpace(in.Model)
-	if model == "" {
-		apierr.InvalidRequest(c, "model 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(model) > pricing.ModelNameRunes {
-		apierr.InvalidRequest(c, "model 名最多 200 个字符")
-		return
-	}
-	if !h.chatModelPriced(c, model) {
-		return
-	}
-
-	videoURL, err := h.resolveMedia(c.Request.Context(), videoRef, asset.KindVideo)
+	scope.NodeID = in.NodeID
+	text, err := h.ReverseText(c.Request.Context(), h.Gateway, scope, in)
 	if err != nil {
-		h.failMediaRef(c, err, "video_url", "video_inline_unsupported", asset.KindVideo, "")
+		apierr.Respond(c, err)
 		return
 	}
-
-	result, err := h.Gateway.GenerateChat(c.Request.Context(), ChatRequest{
-		Model:    model,
-		Content:  reverseInstruction,
-		VideoURL: videoURL,
-		Source:   canvasSource(canvasID, nodeID, "video-prompt"),
-	})
-	if err != nil {
-		log.Printf("promptgen: %s %s: gateway: %v", c.Request.Method, c.Request.URL.Path, err)
-		apierr.Write(c, http.StatusBadGateway, "upstream_error", err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"text": result.Content})
-}
-
-// analyzeInput is one analyze request (17 号票):media_url 是视频/图片
-// 节点持有的地址,与反推同一套引用规则;media_kind 声明输入种类,决定
-// 多模态分节的形状(video_url / image_url)与内容寻址素材的种类校验。
-// node_id 用于用量归因。
-type analyzeInput struct {
-	NodeID    string `json:"node_id"`
-	MediaURL  string `json:"media_url"`
-	MediaKind string `json:"media_kind"`
-	Model     string `json:"model"`
+	c.JSON(http.StatusOK, gin.H{"text": text})
 }
 
 // analyzeInstruction is the fixed analysis brief (17 号票,固定常量同
@@ -772,99 +485,30 @@ const analyzeInstruction = "请分析这段媒体,输出结构化的中文 markd
 // chat model as a video_url / image_url content part through the gateway's
 // chat surface — 同步聊天调用而非画布任务(11/13 号票先例),用量按
 // token 计费入网关用量日志(来源标记 gen=analyze)。文本回到编辑器,由
-// 它写入分析节点(先落图后调用,编辑器负责)。
+// 它写入分析节点(先落图后调用,编辑器负责)。核心在 AnalyzeText(core.go)。
 func (h *Handlers) Analyze(c *gin.Context) {
-	canvasID, ok := bindID(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
 		return
 	}
-	if _, err := h.Canvases.Get(c.Request.Context(), canvasID); err != nil {
-		h.failCanvas(c, err)
-		return
-	}
-	if !h.requireGateway(c) {
-		return
-	}
-
-	var in analyzeInput
+	var in AnalyzeInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apierr.InvalidRequest(c, "请求体必须是 {media_url, media_kind, model} JSON")
 		return
 	}
-	nodeID := strings.TrimSpace(in.NodeID)
-	if utf8.RuneCountInString(nodeID) > maxNodeIDRunes {
-		apierr.InvalidRequest(c, "node_id 最多 128 个字符")
-		return
-	}
-	mediaRef := strings.TrimSpace(in.MediaURL)
-	if mediaRef == "" {
-		apierr.InvalidRequest(c, "media_url 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(mediaRef) > maxMediaRefRunes {
-		apierr.InvalidRequest(c, "media_url 最多 4096 个字符")
-		return
-	}
-	var kind string
-	switch in.MediaKind {
-	case "video":
-		kind = asset.KindVideo
-	case "image":
-		kind = asset.KindImage
-	default:
-		apierr.InvalidRequest(c, "media_kind 必须是 video 或 image")
-		return
-	}
-	model := strings.TrimSpace(in.Model)
-	if model == "" {
-		apierr.InvalidRequest(c, "model 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(model) > pricing.ModelNameRunes {
-		apierr.InvalidRequest(c, "model 名最多 200 个字符")
-		return
-	}
-	if !h.chatModelPriced(c, model) {
-		return
-	}
-
-	mediaURL, err := h.resolveMedia(c.Request.Context(), mediaRef, kind)
+	scope.NodeID = in.NodeID
+	text, err := h.AnalyzeText(c.Request.Context(), h.Gateway, scope, in)
 	if err != nil {
-		h.failMediaRef(c, err, "media_url", "media_inline_unsupported", kind, "")
+		apierr.Respond(c, err)
 		return
 	}
-
-	req := ChatRequest{
-		Model:   model,
-		Content: analyzeInstruction,
-		Source:  canvasSource(canvasID, nodeID, "analyze"),
-	}
-	if kind == asset.KindVideo {
-		req.VideoURL = mediaURL
-	} else {
-		req.ImageURL = mediaURL
-	}
-	result, err := h.Gateway.GenerateChat(c.Request.Context(), req)
-	if err != nil {
-		log.Printf("promptgen: %s %s: gateway: %v", c.Request.Method, c.Request.URL.Path, err)
-		apierr.Write(c, http.StatusBadGateway, "upstream_error", err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"text": result.Content})
+	c.JSON(http.StatusOK, gin.H{"text": text})
 }
 
 // maxTranslateLyricsRunes 是翻译歌词的上限(78 号票,与 canvastask 的
 // maxMusicLyricsRunes 同源 —— 翻译的输入就是 music 歌词框的内容,同宽才
 // 不会出现表单能装、端点拒收的缝)。
 const maxTranslateLyricsRunes = 3500
-
-// translateLyricsInput is one 翻译请求(78 号票):text 是原歌词(1–3500
-// runes),model 是 token 轨聊天模型(调用与「生成提示词」同族,网关零
-// 改动)。
-type translateLyricsInput struct {
-	Text  string `json:"text"`
-	Model string `json:"model"`
-}
 
 // translateLyricsInstruction is the fixed translation brief (78 号票,17 号
 // 票分析指令先例,固定常量无模板依赖 —— 可配置的翻译模板同样需要模板
@@ -881,56 +525,21 @@ const translateLyricsInstruction = "请把下面的歌词翻译成中文,供歌�
 // 面板。译文回到编辑器由它回填歌词框(替换原内容,人工可再改),发送仍
 // 走人工确认 —— 翻译是草稿辅助,不是自动改词链(确认式,不静默改词)。
 func (h *Handlers) TranslateLyrics(c *gin.Context) {
-	canvasID, ok := bindID(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
 		return
 	}
-	if _, err := h.Canvases.Get(c.Request.Context(), canvasID); err != nil {
-		h.failCanvas(c, err)
-		return
-	}
-	if !h.requireGateway(c) {
-		return
-	}
-
-	var in translateLyricsInput
+	var in TranslateInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		apierr.InvalidRequest(c, "请求体必须是 {text, model} JSON")
 		return
 	}
-	text := strings.TrimSpace(in.Text)
-	if text == "" {
-		apierr.InvalidRequest(c, "text 不能为空")
-		return
-	}
-	if n := utf8.RuneCountInString(text); n > maxTranslateLyricsRunes {
-		apierr.InvalidRequest(c, fmt.Sprintf("text 最多 %d 个字符", maxTranslateLyricsRunes))
-		return
-	}
-	model := strings.TrimSpace(in.Model)
-	if model == "" {
-		apierr.InvalidRequest(c, "model 不能为空")
-		return
-	}
-	if utf8.RuneCountInString(model) > pricing.ModelNameRunes {
-		apierr.InvalidRequest(c, "model 名最多 200 个字符")
-		return
-	}
-	if !h.chatModelPriced(c, model) {
-		return
-	}
-
-	result, err := h.Gateway.GenerateChat(c.Request.Context(), ChatRequest{
-		Model:   model,
-		Content: translateLyricsInstruction + "\n\n" + text,
-		Source:  canvasSource(canvasID, "", "lyrics-translate"),
-	})
+	text, err := h.TranslateText(c.Request.Context(), h.Gateway, scope, in)
 	if err != nil {
-		log.Printf("promptgen: %s %s: gateway: %v", c.Request.Method, c.Request.URL.Path, err)
-		apierr.Write(c, http.StatusBadGateway, "upstream_error", err.Error())
+		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"text": result.Content})
+	c.JSON(http.StatusOK, gin.H{"text": text})
 }
 
 // 媒体引用解析的失败形状:引用形状不对(400)、素材不存在(404)、素材
@@ -1019,60 +628,8 @@ func (h *Handlers) publicBaseURL(ctx context.Context) string {
 	return h.PublicBaseURL(ctx)
 }
 
-// resolveMediaRefs resolves one message's media attachments to the
-// LLM-reachable addresses the gateway relays (32 号票,17 号票同套引用
-// 规则):http(s) 直传、内容寻址解出素材真实地址并校验 kind、data: URI
-// 拒绝。任何一条失败都经 failMediaRef 回答请求(流前校验)并报告 false。
-func (h *Handlers) resolveMediaRefs(c *gin.Context, media []chatMediaIn, fieldLabel string) ([]MediaPart, bool) {
-	if len(media) == 0 {
-		return nil, true
-	}
-	parts := make([]MediaPart, 0, len(media))
-	for _, m := range media {
-		kind := asset.KindImage
-		if m.Kind == MediaKindVideo {
-			kind = asset.KindVideo
-		}
-		url, err := h.resolveMedia(c.Request.Context(), m.Ref, kind)
-		if err != nil {
-			h.failMediaRef(c, err, fieldLabel, "media_inline_unsupported", kind, missingAssetSessionHint)
-			return nil, false
-		}
-		parts = append(parts, MediaPart{Kind: m.Kind, URL: url})
-	}
-	return parts, true
-}
-
-// failMediaRef maps a reference-resolution failure onto the admin-API error
-// surface; store faults (non-sentinel) stay internal. fieldLabel names the
-// request field the reference arrived on, inlineCode is the endpoint's
-// inline-refusal code, want carries the requested asset kind (决定种类
-// 不符的错误码与文案:反推与分析视频用 asset_not_video,分析图片用
-// asset_not_image),missingHint 拼在素材缺失文案后(生成端点指路开新
-// 会话,反推/分析无此语义传空)。
-func (h *Handlers) failMediaRef(c *gin.Context, err error, fieldLabel, inlineCode string, want string, missingHint string) {
-	switch {
-	case errors.Is(err, errMediaRefMalformed):
-		apierr.Write(c, http.StatusBadRequest, "invalid_request",
-			fieldLabel+" 必须是 http(s) 地址或 /api/assets/{id}/content 内容寻址路径")
-	case errors.Is(err, errMediaAssetKind):
-		code := "asset_not_video"
-		label := "视频"
-		if want == asset.KindImage {
-			code = "asset_not_image"
-			label = "图片"
-		}
-		apierr.Write(c, http.StatusBadRequest, code,
-			fmt.Sprintf("素材不是%s,或还没有可用的产物地址", label))
-	case errors.Is(err, errMediaAssetInline):
-		apierr.Write(c, http.StatusBadRequest, inlineCode,
-			"该媒体是内联 base64 产物,无法作为多模态输入;请使用带 http(s) 地址的媒体")
-	case errors.Is(err, errMediaAssetMissing):
-		apierr.Write(c, http.StatusNotFound, "asset_not_found", "素材不存在或已被删除"+missingHint)
-	default:
-		h.failStore(c, err)
-	}
-}
+// resolveMediaRefs 与 failMediaRef 在 core.go(98 号票 WP-E 抽出的 ctx 版,
+// 失败映射成 *apierr.Error 由传输层落成响应)。
 
 // canvasSource renders the canvas origin mark the gateway's usage log groups
 // canvas spend by (10 号票的 source 列约定):synchronous actions carry no
@@ -1107,6 +664,27 @@ func bindID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
+// canvasScope 装载 JWT 面提示词端点的公共前置(与既有校验序逐字同序):
+// 路径画布 id 必须是正整数、画布必须存在(取 IPID 作角色归属校验基准)、
+// 网关必须已装配。任一步失败已按既有形状应答,ok=false。Agent 面的自由
+// 作用域(CanvasID=0)不经此处 —— 它直接构造 Scope 调核心函数,不查画布
+// (98 号票)。
+func (h *Handlers) canvasScope(c *gin.Context) (Scope, bool) {
+	canvasID, ok := bindID(c)
+	if !ok {
+		return Scope{}, false
+	}
+	cv, err := h.Canvases.Get(c.Request.Context(), canvasID)
+	if err != nil {
+		h.failCanvas(c, err)
+		return Scope{}, false
+	}
+	if !h.requireGateway(c) {
+		return Scope{}, false
+	}
+	return Scope{CanvasID: canvasID, IPID: cv.IPID}, true
+}
+
 func (h *Handlers) failCanvas(c *gin.Context, err error) {
 	if errors.Is(err, canvas.ErrNotFound) {
 		apierr.NotFound(c, "画布不存在")
@@ -1136,25 +714,12 @@ func RegisterCatalogRoutes(group *gin.RouterGroup, h *CatalogHandlers) {
 	group.GET("", h.List)
 }
 
-type templateOptionJSON struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Target      string `json:"target"`
-}
-
+// List 序列化 TemplateCatalog 的计算结果(core.go);gin 包装层只应答。
 func (h *CatalogHandlers) List(c *gin.Context) {
-	templates, err := h.Templates.ListEnabled(c.Request.Context())
+	options, err := h.TemplateCatalog(c.Request.Context())
 	if err != nil {
-		log.Printf("promptgen: list templates: %v", err)
-		apierr.Internal(c, "服务内部错误,请稍后再试")
+		apierr.Respond(c, err)
 		return
-	}
-	options := make([]templateOptionJSON, 0, len(templates))
-	for _, t := range templates {
-		options = append(options, templateOptionJSON{
-			ID: t.ID, Name: t.Name, Description: t.Description, Target: t.Target,
-		})
 	}
 	c.JSON(http.StatusOK, gin.H{"templates": options})
 }
@@ -1185,55 +750,12 @@ func RegisterModelRoutes(group *gin.RouterGroup, h *ModelHandlers) {
 	group.GET("", h.List)
 }
 
+// List 序列化 PromptCatalog 的计算结果(core.go);gin 包装层只应答。
 func (h *ModelHandlers) List(c *gin.Context) {
-	prices, err := h.Prices.List(c.Request.Context())
+	catalog, err := h.PromptCatalog(c.Request.Context())
 	if err != nil {
-		log.Printf("promptgen: list prices: %v", err)
-		apierr.Internal(c, "服务内部错误,请稍后再试")
+		apierr.Respond(c, err)
 		return
 	}
-	capable, err := h.capableChannels(c.Request.Context())
-	if err != nil {
-		log.Printf("promptgen: list channels: %v", err)
-		apierr.Internal(c, "服务内部错误,请稍后再试")
-		return
-	}
-	models := make([]string, 0, len(prices))
-	summaries := make(map[string]pricing.PriceSummary, len(prices))
-	for _, p := range prices {
-		// 带折算表的是视频 token 价(25 号票),不进聊天目录。
-		if p.Unit != pricing.UnitToken || p.Token == nil || p.Token.HasVideoRates() {
-			continue
-		}
-		summaries[p.PublicModel] = p.Summary() // 38 号票:目录随行带价
-		// 88 号票:prices 维持轨道投影不按能力/渠道收窄,只收窄 models。
-		if !p.HasCapability(pricing.CapChat) || !capable[p.PublicModel] {
-			continue
-		}
-		models = append(models, p.PublicModel)
-	}
-	sort.Strings(models)
-	c.JSON(http.StatusOK, gin.H{"models": models, "prices": summaries})
-}
-
-// capableChannels unions the model_map of enabled channels carrying the chat
-// capability. Channels 为 nil = 装配缺口,报错由调用方以 500 暴露。
-func (h *ModelHandlers) capableChannels(ctx context.Context) (map[string]bool, error) {
-	if h.Channels == nil {
-		return nil, errors.New("promptgen: prompt-model catalog has no channel store wired")
-	}
-	channels, err := h.Channels.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	capable := make(map[string]bool, len(channels))
-	for _, ch := range channels {
-		if !ch.Enabled || !ch.HasCapability(channel.CapChat) {
-			continue
-		}
-		for public := range ch.ModelMap {
-			capable[public] = true
-		}
-	}
-	return capable, nil
+	c.JSON(http.StatusOK, catalog)
 }

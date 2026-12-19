@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/gachal/InfiniteChance/internal/apierr"
 	"github.com/gachal/InfiniteChance/internal/canvas"
 )
 
@@ -37,8 +38,19 @@ import (
 // 透出(error 帧文案即网关返回)。浏览器断线 = ctx 取消 = 循环中断,已流
 // 出内容保留;重试从持久历史重建,不带工具帧。
 func (h *Handlers) AgentStream(c *gin.Context) {
-	prep, ok := h.prepareGenerate(c)
+	scope, ok := h.canvasScope(c)
 	if !ok {
+		return
+	}
+	var in GenerateInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		apierr.InvalidRequest(c, "请求体必须是 {template_id?, topic, model} JSON")
+		return
+	}
+	scope.NodeID = in.NodeID
+	prep, err := h.prepareGenerate(c.Request.Context(), h.Gateway, scope, in)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -98,7 +110,7 @@ func (h *Handlers) AgentStream(c *gin.Context) {
 		ctx = WithAgentScope(ctx, AgentScope{CanvasID: prep.canvasID, IPID: prep.ipID})
 	}
 
-	err := runAgentLoop(ctx, h.Gateway, h.AgentTools, ChatRequest{
+	err = runAgentLoop(ctx, h.Gateway, h.AgentTools, ChatRequest{
 		Model:  prep.model,
 		Source: canvasSource(prep.canvasID, prep.nodeID, "agent"),
 	}, messages, func(ev AgentEvent) {
