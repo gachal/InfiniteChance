@@ -31,6 +31,35 @@ func TestPayersBindResolveRelease(t *testing.T) {
 	}
 }
 
+// ReleaseIf 只放它那一代:原地重试会重新登记(新一代),哪怕 key 相同,
+// 旧代的释放也不能把新登记删掉。
+func TestPayersReleaseIfOnlyDropsItsOwnGeneration(t *testing.T) {
+	p := NewPayers()
+	p.Bind("ct_a", "sk-same")
+	first, ok := p.Lookup("ct_a")
+	if !ok || first.Key != "sk-same" || first.Gen == 0 {
+		t.Fatalf("Lookup = %+v %v, want a bound generation", first, ok)
+	}
+	p.Bind("ct_a", "sk-same")
+	second, _ := p.Lookup("ct_a")
+	if second.Gen == first.Gen {
+		t.Fatalf("重新登记应换一代:gen 仍是 %d", second.Gen)
+	}
+
+	p.ReleaseIf("ct_a", first.Gen)
+	if key, ok := p.Resolve("ct_a"); !ok || key != "sk-same" {
+		t.Fatalf("旧代的释放删掉了新登记:ok=%v key=%q", ok, key)
+	}
+	p.ReleaseIf("ct_a", second.Gen)
+	if p.Len() != 0 {
+		t.Fatalf("自己那一代应被释放, Len = %d", p.Len())
+	}
+	p.ReleaseIf("ct_none", 42) // 未登记 / 已过期:无事发生
+	var nilPayers *Payers
+	nilPayers.ReleaseIf("ct_a", 1)
+	nilPayers.Lookup("ct_a")
+}
+
 func TestPayersExpiredBindingReadsAsMissing(t *testing.T) {
 	p := NewPayers()
 	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)

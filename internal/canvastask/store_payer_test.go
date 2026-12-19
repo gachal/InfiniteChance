@@ -94,7 +94,7 @@ func TestSQLiteCanvasTaskListByPayer(t *testing.T) {
 	fresh := seed(2, 0, 42)
 	seed(0, 9, 0)
 
-	got, err := s.ListByPayer(ctx, 42, 10)
+	got, err := s.ListByPayer(ctx, 42, "", 10)
 	if err != nil {
 		t.Fatalf("ListByPayer(42): %v", err)
 	}
@@ -103,7 +103,7 @@ func TestSQLiteCanvasTaskListByPayer(t *testing.T) {
 	}
 
 	// limit 截断:只留最新一条。
-	got, err = s.ListByPayer(ctx, 42, 1)
+	got, err = s.ListByPayer(ctx, 42, "", 1)
 	if err != nil {
 		t.Fatalf("ListByPayer(42, 1): %v", err)
 	}
@@ -111,15 +111,25 @@ func TestSQLiteCanvasTaskListByPayer(t *testing.T) {
 		t.Fatalf("ListByPayer(42, 1) = %d 条, want the newest only", len(got))
 	}
 
+	// 状态过滤发生在 LIMIT 之前:较旧的那条改成 failed 后,按 failed 取 1 条
+	// 仍越过更新的 queued 行拿到它(先截断再筛会让窗口外的行永远查不到)。
+	if _, err := s.DB.Exec(`UPDATE canvas_tasks SET status = ? WHERE id = ?`, StatusFailed, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ListByPayer(ctx, 42, StatusFailed, 1)
+	if err != nil || len(got) != 1 || got[0].ID != old.ID {
+		t.Fatalf("ListByPayer(42, failed, 1) = %d 条 err %v, want the older failed row past the newer queued one", len(got), err)
+	}
+
 	// 界面任务没有付费 key 维度:keyID <= 0 恒空,且不发查询(已取消的
 	// context 下任何真查询都会报错)。
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	got, err = s.ListByPayer(canceled, 0, 10)
+	got, err = s.ListByPayer(canceled, 0, "", 10)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("ListByPayer(0) = %d 条 err %v, want empty without querying", len(got), err)
 	}
-	got, err = s.ListByPayer(canceled, -1, 10)
+	got, err = s.ListByPayer(canceled, -1, "", 10)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("ListByPayer(-1) = %d 条 err %v, want empty without querying", len(got), err)
 	}

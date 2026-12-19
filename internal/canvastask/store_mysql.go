@@ -170,16 +170,17 @@ func (s *MySQLStore) ListByCanvas(ctx context.Context, canvasID int64, limit int
 
 // ListByPayer answers one API key's paid tasks (98 号票 Agent 面), newest
 // first —— Agent 面的任务读/列表按 payer_key_id 等于调用方收窄(界面任务
-// 不经此面);keyID <= 0(界面任务没有付费 key 维度)恒回空切片、不发查询。
-// 无专用索引:表小,付费 key 维度走全表筛(98 号票裁量;量级上来再补)。
-func (s *MySQLStore) ListByPayer(ctx context.Context, keyID int64, limit int) ([]Task, error) {
+// 不经此面);status 非空时只回该状态的行(过滤在 LIMIT 之前);keyID <= 0
+// (界面任务没有付费 key 维度)恒回空切片、不发查询。无专用索引:表小,
+// 付费 key 维度走全表筛(98 号票裁量;量级上来再补)。
+func (s *MySQLStore) ListByPayer(ctx context.Context, keyID int64, status Status, limit int) ([]Task, error) {
 	if keyID <= 0 {
 		return []Task{}, nil
 	}
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT `+taskColumns+` FROM canvas_tasks WHERE payer_key_id = ?
+		`SELECT `+taskColumns+` FROM canvas_tasks WHERE payer_key_id = ? AND (? = '' OR status = ?)
 		 ORDER BY created_at DESC, id DESC LIMIT ?`,
-		keyID, limit)
+		keyID, status, status, limit)
 	if err != nil {
 		return nil, err
 	}

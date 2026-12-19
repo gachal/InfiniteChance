@@ -298,15 +298,18 @@ var ErrPayerUnavailable = errors.New("canvastask: caller key unavailable")
 // 取调用方明文 key 铸一把带该 key 的克隆 —— 网关的异步任务读取按 key 校验
 // 归属,预扣/结算/退款又记在这把 key 的额度上,所以整段生命周期必须是
 // 同一把 key,不能中途换服务级 key 续轮询。登记未命中回
-// ErrPayerUnavailable,由 runOne 按可行动原因收尾。返回值是持有 key 的
-// 值:登记随后被 Release 不影响已铸出的克隆(配乐后台排空继续轮询语义)。
-func (w *Worker) gatewayFor(ctx context.Context, t Task) (Gateway, error) {
+// ErrPayerUnavailable,由 runOne 按可行动原因收尾。第二个返回值是取用
+// 的那一代登记的代号(界面任务为 0):任务终态后 Run 用 ReleaseIf 只释放
+// 这一代 —— 行先于释放变成 failed,agent 可能已原地重试并重新登记。
+// 返回的网关是持有 key 的值:登记随后被释放不影响已铸出的克隆(配乐
+// 后台排空继续轮询语义)。
+func (w *Worker) gatewayFor(ctx context.Context, t Task) (Gateway, uint64, error) {
 	if t.PayerKeyID == 0 {
-		return w.gateway, nil
+		return w.gateway, 0, nil
 	}
 	// 无从铸网关(装配缺口)不必等。
 	if w.payerBind() == nil {
-		return nil, ErrPayerUnavailable
+		return nil, 0, ErrPayerUnavailable
 	}
 	// 登记宽限:任务落行还没超过 payerBindGrace 就再等一会儿 —— Agent 面
 	// 先落行后登记,认领抢在登记前面只差微秒,不该把一个合法提交判死。
@@ -317,37 +320,38 @@ func (w *Worker) gatewayFor(ctx context.Context, t Task) (Gateway, error) {
 		defer tick.Stop()
 	wait: // 标号给宽限到点用:select 里的 break 只跳出 select。
 		for {
-			if gw, ok := w.boundGateway(t); ok {
-				return gw, nil
+			if gw, gen, ok := w.boundGateway(t); ok {
+				return gw, gen, nil
 			}
 			select {
 			case <-ctx.Done():
-				return nil, ErrPayerUnavailable
+				return nil, 0, ErrPayerUnavailable
 			case <-timer.C:
 				break wait
 			case <-tick.C:
 			}
 		}
 	}
-	if gw, ok := w.boundGateway(t); ok {
-		return gw, nil
+	if gw, gen, ok := w.boundGateway(t); ok {
+		return gw, gen, nil
 	}
-	return nil, ErrPayerUnavailable
+	return nil, 0, ErrPayerUnavailable
 }
 
-// boundGateway 取登记表里这个任务的调用方凭据铸出的网关;未登记回 ok=false。
-func (w *Worker) boundGateway(t Task) (Gateway, bool) {
+// boundGateway 取登记表里这个任务的调用方凭据铸出的网关,连同取用的那
+// 一代登记的代号;未登记回 ok=false。
+func (w *Worker) boundGateway(t Task) (Gateway, uint64, bool) {
 	if w.payers == nil {
-		return nil, false
+		return nil, 0, false
 	}
-	key, ok := w.payers.Resolve(t.ID)
+	b, ok := w.payers.Lookup(t.ID)
 	if !ok {
-		return nil, false
+		return nil, 0, false
 	}
 	if bind := w.payerBind(); bind != nil {
-		return bind(key), true
+		return bind(b.Key), b.Gen, true
 	}
-	return nil, false
+	return nil, 0, false
 }
 
 // payerBind 回答「怎么用一把明文 key 铸网关」:优先测试注入的绑定函数;
@@ -445,13 +449,14 @@ func (w *Worker) Run(ctx context.Context) {
 
 		go func(t Task) {
 			defer func() { <-slots }()
-			w.runOne(ctx, t)
 			// 调用方付费(98 号票):任务离开 runner(任意终态路径)即释放
 			// 登记表条目 —— 明文 key 不在内存里多活一拍。放在 Run 的协程
 			// 里做,runner 的任何返回路径都遗忘不了;已铸出的网关克隆仍持
-			// 有 key 值,但 runner 返回后不会再有该任务的上游调用。
-			if t.PayerKeyID != 0 {
-				w.payers.Release(t.ID)
+			// 有 key 值,但 runner 返回后不会再有该任务的上游调用。只释放
+			// runner 取用的那一代:行已经终态,agent 可能已原地重试并重新
+			// 登记,裸删会把它删掉。
+			if gen := w.runOne(ctx, t); gen != 0 {
+				w.payers.ReleaseIf(t.ID, gen)
 			}
 		}(task)
 	}
@@ -473,34 +478,40 @@ func (w *Worker) sleep(ctx context.Context) bool {
 // —— voice 的部署轮询与 tts 的同步合成). 网关凭据在入口按任务解析一次
 // (98 号票调用方付费):解析失败(登记丢失)按可行动原因就地失败收尾,
 // 解析出的值贯穿该任务的全部 runner —— 每个任务的上游调用从头到尾同一
-// 把 key。
-func (w *Worker) runOne(parent context.Context, t Task) {
-	gw, gerr := w.gatewayFor(parent, t)
+// 把 key。返回 runner 取用的那一代登记的代号(没取到 = 0),由 Run 在
+// 任务终态后按代号释放。
+func (w *Worker) runOne(parent context.Context, t Task) (payerGen uint64) {
+	gw, gen, gerr := w.gatewayFor(parent, t)
 	if gerr != nil {
 		// 调用方 key 不可用(服务重启后内存登记丢失):不碰网关,按既定
 		// 文案失败收尾。收尾走脱离 parent 时限的 context —— 决定性的
-		// 状态落库不因任何时限丢失。
+		// 状态落库不因任何时限丢失。先释放再落失败:行还是 running,不可
+		// 能有别的代登记在途(重试只认 failed 行),宽限里迟到的首次登记
+		// 一并清掉;顺序反过来就会撞上「刚失败即被重试重新登记」的窗口。
+		w.payers.Release(t.ID)
 		w.fail(context.WithoutCancel(parent), t.ID, payerUnavailableReason(t))
-		return
+		return 0
 	}
 	switch t.Kind {
 	case KindVideo:
 		w.runVideo(parent, t, gw)
-		return
+		return gen
 	case KindVoice:
 		w.runVoice(parent, t, gw)
-		return
+		return gen
 	case KindTts:
 		w.runTts(parent, t, gw)
-		return
+		return gen
 	case KindMusic:
 		w.runMusic(parent, t, gw)
-		return
+		return gen
 	case KindSfx:
 		w.runSfx(parent, t, gw)
-		return
+		return gen
 	}
 
+	// 图片路径的各处收尾是裸 return:先把代号放进命名返回值。
+	payerGen = gen
 	ctx, cancel := context.WithTimeout(parent, w.taskTimeout)
 	defer cancel()
 
@@ -560,6 +571,7 @@ func (w *Worker) runOne(parent context.Context, t Task) {
 		return
 	}
 	w.logger.Printf("canvastask: task %s succeeded, asset %d", t.ID, finalized.AssetID)
+	return payerGen
 }
 
 // archive 产物转存(14 号票):storage 未配置时返回只带厂商地址的素材

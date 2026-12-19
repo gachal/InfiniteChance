@@ -88,14 +88,15 @@ func (f *fakeTasks) ListByIP(_ context.Context, ipID int64, limit int) ([]canvas
 }
 
 // ListByPayer 按 98 号票调用方付费的口径收窄:只回 payer_key_id 相等的任务
-// (界面任务不经 Agent 面);keyID <= 0 恒回空切片(fake 与真 store 同纪律)。
-func (f *fakeTasks) ListByPayer(_ context.Context, keyID int64, limit int) ([]canvastask.Task, error) {
+// (界面任务不经 Agent 面),status 非空时只回该状态;keyID <= 0 恒回空切片
+// (fake 与真 store 同纪律)。
+func (f *fakeTasks) ListByPayer(_ context.Context, keyID int64, status canvastask.Status, limit int) ([]canvastask.Task, error) {
 	if keyID <= 0 {
 		return []canvastask.Task{}, nil
 	}
 	var out []canvastask.Task
 	for _, t := range f.tasks {
-		if t.PayerKeyID == keyID {
+		if t.PayerKeyID == keyID && (status == "" || t.Status == status) {
 			out = append(out, t)
 		}
 	}

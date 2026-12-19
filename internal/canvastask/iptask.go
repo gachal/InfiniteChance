@@ -166,7 +166,9 @@ const ipCreateMaxImageRefs = 9
 // with canvas_id=0 —— worker 接手后的失败退款/重启恢复纪律与画布任务同路。
 // 校验、拼装与落行在 SubmitSheet(submit.go):这里只管 HTTP 形状 —— 路径
 // 绑定、IP 存在性(与网关装配)照旧先于请求体绑定,响应顺序与拆分前
-// 逐字节相同;SubmitSheet 复用同一 GetIP 取风格段。
+// 逐字节相同。代价是 GetIP 查两次:这里一次只为准时答「IP 企划不存在」,
+// SubmitSheet 那一次才把行带回去取风格段 —— 多一次主键查询,换 HTTP 形状
+// 零变化。
 func (h *Handlers) IPCreate(c *gin.Context) {
 	ipID, ok := bindIPID(c)
 	if !ok {

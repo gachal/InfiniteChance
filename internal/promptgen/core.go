@@ -534,7 +534,8 @@ func (h *Handlers) failMediaRef(err error, fieldLabel, inlineCode string, want s
 }
 
 // ModelCatalog 是聊天模型目录的计算结果(98 号票 WP-E):models 是可进
-// 「生成提示词」的公开模型名(排序后),prices 是 38 号票的随行带价。
+// 「生成提示词」的公开模型名(排序后),prices 是 38 号票的随行带价。与
+// canvastask.ModelCatalog 同形而各自定义(两包互不依赖);改字段两边同改。
 type ModelCatalog struct {
 	Models []string                        `json:"models"`
 	Prices map[string]pricing.PriceSummary `json:"prices"`
@@ -574,7 +575,9 @@ func (h *ModelHandlers) PromptCatalog(ctx context.Context) (ModelCatalog, error)
 }
 
 // capableChannels unions the model_map of enabled channels carrying the chat
-// capability. Channels 为 nil = 装配缺口,报错由调用方以 500 暴露。
+// capability. Channels 为 nil = 装配缺口,报错由调用方以 500 暴露。与
+// canvastask.ModelHandlers.capableChannels 同构(那边按能力位参数化);两包
+// 互不依赖,各自一份,改口径两边同改。
 func (h *ModelHandlers) capableChannels(ctx context.Context) (map[string]bool, error) {
 	if h.Channels == nil {
 		return nil, errors.New("promptgen: prompt-model catalog has no channel store wired")

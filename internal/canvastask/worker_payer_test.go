@@ -57,7 +57,8 @@ func sourceCaptureServer(t *testing.T) (*httptest.Server, func() []capturedCall)
 
 // newSQLitePayerWorker 是付费链路测试的通用装配:快轮询、静默日志,可选
 // 追加项由调用方给(WithPayers/WithPayerGateway/WithStorage 均在此之上)。
-func newSQLitePayerWorker(store *canvastask.SQLiteStore, gateway canvastask.Gateway, opts ...canvastask.WorkerOption) *canvastask.Worker {
+// store 收接口:个别用例要在真 store 外包一层装饰器。
+func newSQLitePayerWorker(store canvastask.Store, gateway canvastask.Gateway, opts ...canvastask.WorkerOption) *canvastask.Worker {
 	base := []canvastask.WorkerOption{
 		canvastask.WithPollInterval(20 * time.Millisecond),
 		canvastask.WithTaskTimeout(3 * time.Second),
@@ -434,5 +435,47 @@ func TestWorkerReleasesPayerBindingAtTerminalState(t *testing.T) {
 			t.Fatalf("payers.Len() = %d, want 0 after both tasks reached terminal states", payers.Len())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// retryRacingStore 在「失败刚落行」的那一刻模拟 agent 的原地重试:行一变成
+// failed,调用方立刻重新登记(新一代)。
+type retryRacingStore struct {
+	canvastask.Store
+	payers *canvastask.Payers
+	key    string
+}
+
+func (s *retryRacingStore) FinalizeFailure(ctx context.Context, id, reason string) (canvastask.Task, bool, error) {
+	task, won, err := s.Store.FinalizeFailure(ctx, id, reason)
+	s.payers.Bind(id, s.key)
+	return task, won, err
+}
+
+// TestWorkerLateReleaseKeepsRetriedBinding 钉住释放与重试的先后:行先于旧
+// 协程的释放变成 failed,其间被重新登记的凭据(哪怕还是同一把 key)不能被
+// 旧协程按 taskID 裸删 —— 否则重试的任务认领时拿不到凭据,再失败一轮。
+func TestWorkerLateReleaseKeepsRetriedBinding(t *testing.T) {
+	store, _, _ := newSQLiteVoiceWorld(t)
+	gw := &stubGateway{fn: func(context.Context, canvastask.ImageRequest) (canvastask.ImageResult, error) {
+		return canvastask.ImageResult{}, errors.New("vendor exploded")
+	}}
+	payers := canvastask.NewPayers()
+	task := seedPayerImageTask(t, store, 12, 0, 7, "image-1")
+	payers.Bind(task.ID, "sk-caller")
+
+	runSQLiteWorker(t, newSQLitePayerWorker(&retryRacingStore{Store: store, payers: payers, key: "sk-caller"},
+		gw,
+		canvastask.WithPayers(payers),
+		canvastask.WithPayerGateway(func(string) canvastask.Gateway { return gw }),
+	))
+
+	if done := awaitSQLiteTask(t, store, task.ID); done.Status != canvastask.StatusFailed {
+		t.Fatalf("task = %s (%s), want failed", done.Status, done.Error)
+	}
+	// 旧协程的释放紧跟 runOne 返回:等它落定,新一代登记必须还在。
+	time.Sleep(100 * time.Millisecond)
+	if key, ok := payers.Resolve(task.ID); !ok || key != "sk-caller" {
+		t.Fatalf("重试重新登记的凭据被旧协程的释放删掉了:ok=%v key=%q", ok, key)
 	}
 }

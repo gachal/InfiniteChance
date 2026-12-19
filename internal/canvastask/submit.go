@@ -354,9 +354,13 @@ func (h *Handlers) CancelTask(ctx context.Context, gw Gateway, task Task) (Task,
 	case errors.Is(err, ErrNotFound):
 		return Task{}, apierr.NotFoundErr("任务不存在")
 	case errors.Is(err, ErrNotCancelable):
-		// 载入与更新之间被 worker 收尾抢先:终态既成,如实回放。
+		// 载入与更新之间被 worker 收尾抢先:终态既成,如实回放(行已被删
+		// 则 404,与拆分前 loadTask 的口径一致)。
 		final, err := h.Tasks.Get(ctx, task.ID)
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return Task{}, apierr.NotFoundErr("任务不存在")
+		case err != nil:
 			return Task{}, storeError(err)
 		}
 		return final, nil
@@ -1105,7 +1109,8 @@ func (h *Handlers) SubmitSheet(ctx context.Context, ipID int64, payerKeyID int64
 // ModelCatalog 是模型目录的服务面形状(wire 与旧 gin.H{"models","prices"}
 // 逐字节同构):Models 是排序后的公开模型名,Prices 是轨道投影的带价摘要
 // (38 号票)。两字段恒非 nil(空目录 = 空切片/空映射),JSON 序列化与旧
-// 响应体一致 —— 两个传输面共用。
+// 响应体一致 —— 两个传输面共用。与 promptgen.ModelCatalog 同形而各自
+// 定义(两包互不依赖,98 号票 WP-B/WP-E 各抽各的);改字段两边同改。
 type ModelCatalog struct {
 	Models []string                        `json:"models"`
 	Prices map[string]pricing.PriceSummary `json:"prices"`
@@ -1200,7 +1205,8 @@ func (h *ModelHandlers) trackCatalog(ctx context.Context, unit pricing.Unit, cap
 
 // capableChannels unions the model_map of enabled channels carrying the
 // requested channel capability. 缺一行都是装配缺口:Channels 为 nil 以 500
-// 暴露(生产装配恒非 nil)。
+// 暴露(生产装配恒非 nil)。与 promptgen.ModelHandlers.capableChannels
+// 同构(那边只取聊天能力);两包互不依赖,各自一份,改口径两边同改。
 func (h *ModelHandlers) capableChannels(ctx context.Context, need channel.Capability) (map[string]bool, error) {
 	if h.Channels == nil {
 		return nil, errors.New("canvastask: model catalog has no channel store wired")

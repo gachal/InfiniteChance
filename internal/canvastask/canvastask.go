@@ -309,10 +309,11 @@ type Store interface {
 	ListByIP(ctx context.Context, ipID int64, limit int) ([]Task, error)
 	// ListByPayer returns the tasks paid by one API key (98 号票 Agent 面):
 	// newest first, capped at limit —— Agent 面的任务读/列表按 payer_key_id
-	// 等于调用方收窄(界面任务不经此面)。keyID <= 0(界面任务没有付费 key
-	// 维度)恒回空切片、不发查询。无专用索引:表小,付费 key 维度走全表筛
-	// (98 号票裁量;量级上来再补索引)。
-	ListByPayer(ctx context.Context, keyID int64, limit int) ([]Task, error)
+	// 等于调用方收窄(界面任务不经此面)。status 非空时只回该状态的行,过滤
+	// 发生在 LIMIT 之前(先截断再筛会让窗口外的行永远查不到)。keyID <= 0
+	// (界面任务没有付费 key 维度)恒回空切片、不发查询。无专用索引:表小,
+	// 付费 key 维度走全表筛(98 号票裁量;量级上来再补索引)。
+	ListByPayer(ctx context.Context, keyID int64, status Status, limit int) ([]Task, error)
 	// Claim atomically moves one queued task (FIFO) to running and bumps its
 	// attempt counter; ErrNotFound when the queue is empty.
 	Claim(ctx context.Context) (Task, error)
