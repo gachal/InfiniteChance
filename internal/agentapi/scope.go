@@ -86,14 +86,25 @@ func CallerFrom(c *gin.Context) (Caller, bool) {
 	return caller, ok && ok2
 }
 
-// withCaller 把调用方放进 request context,供挂在 gin 之外的 http.Handler
-// (MCP 的 Streamable HTTP handler)读取。
+type requestCtxKey struct{}
+
+// withCaller 把调用方与「它所属的 HTTP 请求」的上下文一起放进 request
+// context,供挂在 gin 之外的 http.Handler(MCP 的 Streamable HTTP handler)
+// 读取:工具处理器从 SDK 拿到的上下文未必系在这个请求上(见 mcp.go 的
+// addTool),请求上下文要另外带。
 func withCaller(r *http.Request, caller Caller) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), callerCtxKey{}, caller))
+	ctx := context.WithValue(r.Context(), requestCtxKey{}, r.Context())
+	return r.WithContext(context.WithValue(ctx, callerCtxKey{}, caller))
 }
 
 // callerFromContext 取回 withCaller 放进来的调用方。
 func callerFromContext(ctx context.Context) (Caller, bool) {
 	caller, ok := ctx.Value(callerCtxKey{}).(Caller)
 	return caller, ok
+}
+
+// requestContextFromContext 取回 withCaller 带上的 HTTP 请求上下文。
+func requestContextFromContext(ctx context.Context) (context.Context, bool) {
+	reqCtx, ok := ctx.Value(requestCtxKey{}).(context.Context)
+	return reqCtx, ok
 }

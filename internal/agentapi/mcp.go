@@ -38,29 +38,35 @@ const mcpInstructions = `这是 InfiniteChance 画布服务的生成能力面(�
 5. 工具失败时返回 isError 结果,文本是 {"error":{"code","message"}}:invalid_request / not_found 按提示改参数;model_not_priced 换 list_capabilities 里的模型;task_not_retryable / task_not_cancelable 是任务状态不允许;gateway_unconfigured / gateway_unreachable 找管理员。
 6. 所有费用记在调用方 key 的额度上。参考媒体不要内联 base64,给 http(s) 地址或 asset.ref。画布服务重启会中断在途的异步任务(任务转 failed 并带 remote_task_id),重新提交即可。`
 
-// MountMCP 把 Agent 面的 MCP 传输挂到 r:鉴权在进 SDK 之前做(同一份
-// authenticate,拒绝体与 REST 同形),通过后把调用方放进 request context ——
-// SDK 的无状态会话就是用这个 request context 连的,工具处理器从里面取回
-// 调用方。服务实例全局一个,工具表启动时注册一次。
+// MountMCP 把 Agent 面的 MCP 传输挂到 r(全方法挂载:无状态形态下 GET /
+// DELETE 由 SDK 回 405)。
 func MountMCP(r gin.IRouter, svc *Service) {
+	r.Any(MCPPath, gin.WrapH(svc.MCPHandler()))
+}
+
+// MCPHandler 是 /mcp 的 http.Handler:鉴权在进 SDK 之前做(同一份
+// authenticate,拒绝体与 REST 同形),通过后把调用方放进 request context
+// —— SDK 的无状态会话就是用这个 request context 连的,工具处理器从里面
+// 取回调用方。服务实例全局一个,工具表启动时注册一次。
+func (s *Service) MCPHandler() http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: mcpServerName, Title: mcpServerTitle, Version: mcpServerVersion},
 		&mcp.ServerOptions{Instructions: mcpInstructions})
-	registerTools(server, svc)
+	registerTools(server, s)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{
 			Stateless:                    true,
 			JSONResponse:                 true,
 			MaxRequestBodyBytes:          rawMaxBody, // 原始透传的 body 可能带 base64 图片
-			PropagateRequestCancellation: true,       // 调用方断开即停等,任务照常跑
+			PropagateRequestCancellation: true,
 		})
-	r.Any(MCPPath, gin.WrapH(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		caller, err := authenticate(req.Context(), svc.deps.Keys, apikey.BearerKey(req))
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		caller, err := authenticate(req.Context(), s.deps.Keys, apikey.BearerKey(req))
 		if err != nil {
 			apierr.RespondHTTP(w, err)
 			return
 		}
 		handler.ServeHTTP(w, withCaller(req, caller))
-	})))
+	})
 }
 
 // toolBody 是一个工具处理器:入参已由 SDK 按结构体解析并校验,这里补上
@@ -74,6 +80,19 @@ func addTool[In any](s *mcp.Server, svc *Service, name, description string,
 			if !ok {
 				// 挂载点漏了鉴权包装才会走到这里:宁可让工具全失败。
 				return nil, nil, errors.New(`{"error":{"code":"unauthorized","message":"Agent 面未鉴权"}}`)
+			}
+			// SDK 只对 2026-07-28 起的协议版把处理器上下文系在 HTTP 请求上
+			// (更早的协议里一次 POST 只是长会话里的一跳);而现在的主流客户
+			// 端协商的都更早,调用方断开后 wait_seconds 的等待会空转到点。
+			// 这里自己接上:HTTP 请求上下文结束(应答写完或客户端断开)即取消
+			// 处理器上下文,等待如实收尾。
+			if reqCtx, ok := requestContextFromContext(ctx); ok {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				if stop := context.AfterFunc(reqCtx, cancel); stop != nil {
+					defer stop()
+				}
 			}
 			out, err := run(ctx, svc, caller, in)
 			if err != nil {

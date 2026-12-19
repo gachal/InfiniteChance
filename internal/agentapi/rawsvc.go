@@ -33,14 +33,14 @@ type RawImagesInput struct {
 
 // RawVideosInput 是 raw_videos 的入参。
 type RawVideosInput struct {
-	Action string         `json:"action" jsonschema:"submit=提交生成任务(POST /v1/videos/generations);get=查询任务(GET /v1/videos/tasks/{id});cancel=取消任务(POST /v1/videos/tasks/{id}/cancel)"`
+	Action string         `json:"action" jsonschema:"动作,三选一:submit 提交生成任务(POST /v1/videos/generations)、get 查询任务(GET /v1/videos/tasks/{id})、cancel 取消任务(POST /v1/videos/tasks/{id}/cancel)"`
 	TaskID string         `json:"task_id,omitempty" jsonschema:"get / cancel 用的网关任务 id(vt_…)"`
 	Body   map[string]any `json:"body,omitempty" jsonschema:"submit 的请求体,原样作为 /v1/videos/generations 的 JSON body"`
 }
 
 // RawAudioInput 是 raw_audio 的入参。
 type RawAudioInput struct {
-	Action string         `json:"action" jsonschema:"speech=台词合成(POST /v1/audio/speech);sfx=音效(POST /v1/audio/sfx);music_submit=提交配乐/歌曲(POST /v1/audio/music);music_get=查询音乐任务(GET /v1/audio/music/tasks/{id});voice_create=创建音色(POST /v1/audio/voices);voice_get=查询音色部署状态(POST /v1/audio/voices/{id}/query);voice_delete=删除音色(DELETE /v1/audio/voices/{id})"`
+	Action string         `json:"action" jsonschema:"动作,七选一:speech 台词合成(POST /v1/audio/speech)、sfx 音效(POST /v1/audio/sfx)、music_submit 提交配乐或歌曲(POST /v1/audio/music)、music_get 查询音乐任务(GET /v1/audio/music/tasks/{id})、voice_create 创建音色(POST /v1/audio/voices)、voice_get 查询音色部署状态(POST /v1/audio/voices/{id}/query)、voice_delete 删除音色(DELETE /v1/audio/voices/{id})"`
 	ID     string         `json:"id,omitempty" jsonschema:"voice_get / voice_delete 用的上游音色 id"`
 	Body   map[string]any `json:"body,omitempty" jsonschema:"请求体,原样作为对应端点的 JSON body(voice_get / voice_delete 需带 channel_id)"`
 }
