@@ -105,6 +105,9 @@ type Worker struct {
 	// 预算 3min;worker 时限默认 10min —— 覆盖网关预算(3min × 含换道的
 	// 多渠道尝试)再留转存余量,超时按失败收尾(可重试)。
 	sfxTaskTimeout time.Duration
+	// payerBindGrace 是「付费任务刚落行、调用方 key 还没登记」的宽限上限
+	// (见 gatewayFor)。
+	payerBindGrace time.Duration
 	logger         *log.Logger
 }
 
@@ -124,6 +127,13 @@ const (
 	defaultMusicPoll        = 3 * time.Second
 	defaultMusicTaskTimeout = 15 * time.Minute
 	defaultSfxTaskTimeout   = 10 * time.Minute
+
+	// 付费任务的登记宽限(98 号票调用方付费):Agent 面是「先落任务行、后
+	// 登记调用方 key」,worker 的认领恰好插在这两步之间时登记还没写进去。
+	// 落行不到这么久的任务等一等再判「不可用」;重启后的孤儿任务都比这老,
+	// 照旧当场失败。
+	defaultPayerBindGrace = 2 * time.Second
+	payerBindPoll         = 50 * time.Millisecond
 )
 
 // NewWorker wires a worker with production defaults; the With… options
@@ -142,6 +152,7 @@ func NewWorker(store Store, gateway Gateway, opts ...WorkerOption) *Worker {
 		musicPollInterval: defaultMusicPoll,
 		musicTaskTimeout:  defaultMusicTaskTimeout,
 		sfxTaskTimeout:    defaultSfxTaskTimeout,
+		payerBindGrace:    defaultPayerBindGrace,
 		logger:            log.Default(),
 	}
 	for _, opt := range opts {
@@ -260,6 +271,12 @@ func WithPayerGateway(fn func(key string) Gateway) WorkerOption {
 	}
 }
 
+// WithPayerBindGrace 调「刚落行的付费任务等登记」的宽限(见 gatewayFor;
+// 测试用它缩短)。
+func WithPayerBindGrace(d time.Duration) WorkerOption {
+	return func(w *Worker) { w.payerBindGrace = d }
+}
+
 // WithCanvases lets the worker carry each task's canvas IP into its asset
 // row (50 号票的归属传导);nil keeps rows at 0(全局)。
 func WithCanvases(g CanvasGetter) WorkerOption {
@@ -283,18 +300,54 @@ var ErrPayerUnavailable = errors.New("canvastask: caller key unavailable")
 // 同一把 key,不能中途换服务级 key 续轮询。登记未命中回
 // ErrPayerUnavailable,由 runOne 按可行动原因收尾。返回值是持有 key 的
 // 值:登记随后被 Release 不影响已铸出的克隆(配乐后台排空继续轮询语义)。
-func (w *Worker) gatewayFor(t Task) (Gateway, error) {
+func (w *Worker) gatewayFor(ctx context.Context, t Task) (Gateway, error) {
 	if t.PayerKeyID == 0 {
 		return w.gateway, nil
 	}
-	if w.payers != nil {
-		if key, ok := w.payers.Resolve(t.ID); ok {
-			if bind := w.payerBind(); bind != nil {
-				return bind(key), nil
+	// 无从铸网关(装配缺口)不必等。
+	if w.payerBind() == nil {
+		return nil, ErrPayerUnavailable
+	}
+	// 登记宽限:任务落行还没超过 payerBindGrace 就再等一会儿 —— Agent 面
+	// 先落行后登记,认领抢在登记前面只差微秒,不该把一个合法提交判死。
+	if left := w.payerBindGrace - time.Since(t.CreatedAt); left > 0 {
+		timer := time.NewTimer(left)
+		defer timer.Stop()
+		tick := time.NewTicker(payerBindPoll)
+		defer tick.Stop()
+	wait: // 标号给宽限到点用:select 里的 break 只跳出 select。
+		for {
+			if gw, ok := w.boundGateway(t); ok {
+				return gw, nil
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ErrPayerUnavailable
+			case <-timer.C:
+				break wait
+			case <-tick.C:
 			}
 		}
 	}
+	if gw, ok := w.boundGateway(t); ok {
+		return gw, nil
+	}
 	return nil, ErrPayerUnavailable
+}
+
+// boundGateway 取登记表里这个任务的调用方凭据铸出的网关;未登记回 ok=false。
+func (w *Worker) boundGateway(t Task) (Gateway, bool) {
+	if w.payers == nil {
+		return nil, false
+	}
+	key, ok := w.payers.Resolve(t.ID)
+	if !ok {
+		return nil, false
+	}
+	if bind := w.payerBind(); bind != nil {
+		return bind(key), true
+	}
+	return nil, false
 }
 
 // payerBind 回答「怎么用一把明文 key 铸网关」:优先测试注入的绑定函数;
@@ -422,7 +475,7 @@ func (w *Worker) sleep(ctx context.Context) bool {
 // 解析出的值贯穿该任务的全部 runner —— 每个任务的上游调用从头到尾同一
 // 把 key。
 func (w *Worker) runOne(parent context.Context, t Task) {
-	gw, gerr := w.gatewayFor(t)
+	gw, gerr := w.gatewayFor(parent, t)
 	if gerr != nil {
 		// 调用方 key 不可用(服务重启后内存登记丢失):不碰网关,按既定
 		// 文案失败收尾。收尾走脱离 parent 时限的 context —— 决定性的
