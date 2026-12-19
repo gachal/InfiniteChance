@@ -11,10 +11,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/gachal/InfiniteChance/internal/agentapi"
 	"github.com/gachal/InfiniteChance/internal/agenttools"
 	"github.com/gachal/InfiniteChance/internal/apikey"
-	"github.com/gachal/InfiniteChance/internal/assistant"
 	"github.com/gachal/InfiniteChance/internal/asset"
+	"github.com/gachal/InfiniteChance/internal/assistant"
 	"github.com/gachal/InfiniteChance/internal/auth"
 	"github.com/gachal/InfiniteChance/internal/canvas"
 	"github.com/gachal/InfiniteChance/internal/canvastask"
@@ -153,6 +154,12 @@ type CanvasStores struct {
 	// 接口、本包注入)传给 canvas.Handlers.SessionCleanup。nil 时删画布
 	// 不级联(测试宽容形态,生产装配恒非 nil)。
 	AssistantSessions assistant.Store
+	// APIKeys 与 Payers 装配 Agent 面(98 号票,ADR 0009):APIKeys 裁决调用方
+	// (API key + agent 作用域),Payers 是调用方 key 的进程内登记表 —— Agent
+	// 面落任务时登记、worker 认领时取用,必须与 worker 的 WithPayers 是同一个
+	// 实例。任一为 nil 即不挂 Agent 面(/agent/v1 与 /mcp 不存在)。
+	APIKeys apikey.Store
+	Payers  *canvastask.Payers
 }
 
 // CanvasRoutes mounts the canvas surface: /auth (same account table),
@@ -261,7 +268,7 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 		IPs:        s.IPs,
 		Hub:        assistantHub,
 	})
-	promptgen.RegisterRoutes(group, &promptgen.Handlers{
+	promptHandlers := &promptgen.Handlers{
 		Templates:     s.Templates,
 		Canvases:      s.Canvases,
 		Assets:        s.Assets,
@@ -271,7 +278,8 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 		Gateway:       chatGateway,
 		AgentTools:    agentTools,
 		PublicBaseURL: publicBase,
-	})
+	}
+	promptgen.RegisterRoutes(group, promptHandlers)
 	// 画布助手(91 号票):会话 CRUD + SSE 流 + 回执端点,同一 JWT 面、
 	// 同一服务 key client(chatGateway 为 nil 时流以 gateway_unconfigured
 	// 拒绝);工具面吃与 Agent 节点同源的 store 切片,回执中枢随装配单例。
@@ -288,10 +296,9 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 	// 会话。/audio-models 以服务级 key 代理网关 /v1/audio/models(57 号票
 	// —— audio 能力过滤维度在渠道表,归网关管)。/image-models 与
 	// /video-models(88 号票)三重交集的渠道维度用同一 channels store。
-	canvastask.RegisterModelRoutes(r.Group("/image-models", auth.RequireAuth(issuer)),
-		&canvastask.ModelHandlers{Prices: s.Prices, Channels: s.Channels})
-	canvastask.RegisterVideoModelRoutes(r.Group("/video-models", auth.RequireAuth(issuer)),
-		&canvastask.ModelHandlers{Prices: s.Prices, Channels: s.Channels})
+	taskCatalogs := &canvastask.ModelHandlers{Prices: s.Prices, Channels: s.Channels}
+	canvastask.RegisterModelRoutes(r.Group("/image-models", auth.RequireAuth(issuer)), taskCatalogs)
+	canvastask.RegisterVideoModelRoutes(r.Group("/video-models", auth.RequireAuth(issuer)), taskCatalogs)
 	canvastask.RegisterAudioModelRoutes(r.Group("/audio-models", auth.RequireAuth(issuer)),
 		&canvastask.Handlers{Gateway: gateway, Voices: s.Voices})
 	// /music-models 以服务级 key 代理网关 /v1/audio/music-models(60 号票
@@ -302,10 +309,10 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 	// —— sfx 能力过滤维度在渠道表,归网关管)。
 	canvastask.RegisterSfxModelRoutes(r.Group("/sfx-models", auth.RequireAuth(issuer)),
 		&canvastask.Handlers{Gateway: gateway, Voices: s.Voices})
-	promptgen.RegisterCatalogRoutes(r.Group("/prompt-templates", auth.RequireAuth(issuer)),
-		&promptgen.CatalogHandlers{Templates: s.Templates})
-	promptgen.RegisterModelRoutes(r.Group("/prompt-models", auth.RequireAuth(issuer)),
-		&promptgen.ModelHandlers{Prices: s.Prices, Channels: s.Channels})
+	templateCatalog := &promptgen.CatalogHandlers{Templates: s.Templates}
+	promptgen.RegisterCatalogRoutes(r.Group("/prompt-templates", auth.RequireAuth(issuer)), templateCatalog)
+	promptCatalog := &promptgen.ModelHandlers{Prices: s.Prices, Channels: s.Channels}
+	promptgen.RegisterModelRoutes(r.Group("/prompt-models", auth.RequireAuth(issuer)), promptCatalog)
 
 	// 素材内容寻址例外 —— 节点用 <img>/<video> 预览,带不了
 	// Authorization 头(见 asset 包);素材库的列表/删除挂 JWT 会话,
@@ -322,4 +329,34 @@ func CanvasRoutes(r *gin.Engine, cfg config.Config, s CanvasStores, gateway canv
 	petHandlers := &pet.Handlers{Store: s.Settings, Storage: storage}
 	pet.RegisterConfigRoutes(r.Group("/pet", auth.RequireAuth(issuer)), petHandlers)
 	pet.RegisterObjectRoutes(r.Group("/pet"), petHandlers)
+
+	// Agent 面(98 号票):REST /agent/v1 与 MCP /mcp,鉴权走 API key + agent
+	// 作用域(与上面三面互不混用)。能力核心复用同一批 handler 实例 —— 校验、
+	// 解引用、计价预检与 JWT 面同一条链;花钱的调用换成调用方自己的 key。
+	// gateway 为 nil(未配服务级 key)时任务类调用以 gateway_unconfigured
+	// 拒绝,提示词与原始透传不受影响。
+	if s.APIKeys != nil && s.Payers != nil {
+		agent := agentapi.NewService(agentapi.Deps{
+			Keys:           s.APIKeys,
+			Canvases:       s.Canvases,
+			IPs:            s.IPs,
+			Characters:     s.Characters,
+			Scenes:         s.Scenes,
+			Props:          s.Props,
+			Voices:         s.Voices,
+			Assets:         s.Assets,
+			Tasks:          s.Tasks,
+			TasksAPI:       taskHandlers,
+			TaskCatalogs:   taskCatalogs,
+			PromptAPI:      promptHandlers,
+			PromptCatalog:  promptCatalog,
+			Templates:      templateCatalog,
+			Gateway:        gateway,
+			Payers:         s.Payers,
+			GatewayBaseURL: cfg.GatewayBaseURL,
+			PublicBaseURL:  publicBase,
+		})
+		agentapi.RegisterREST(r, agent)
+		agentapi.MountMCP(r, agent)
+	}
 }

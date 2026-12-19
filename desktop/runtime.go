@@ -16,8 +16,8 @@ import (
 
 	"github.com/gachal/InfiniteChance/internal/apikey"
 	"github.com/gachal/InfiniteChance/internal/app"
-	"github.com/gachal/InfiniteChance/internal/assistant"
 	"github.com/gachal/InfiniteChance/internal/asset"
+	"github.com/gachal/InfiniteChance/internal/assistant"
 	"github.com/gachal/InfiniteChance/internal/auth"
 	"github.com/gachal/InfiniteChance/internal/canvas"
 	"github.com/gachal/InfiniteChance/internal/canvastask"
@@ -51,6 +51,9 @@ type Desktop struct {
 	auths   *auth.SQLiteStore
 	tasks   *canvastask.SQLiteStore
 	storage objectstore.Store
+	// payers 是调用方 key 的进程内登记表(98 号票调用方付费):Agent 面落任务
+	// 时登记、worker 认领时取用,Start 时挂到 worker 上(同一个实例)。
+	payers *canvastask.Payers
 	// canvases 留给画布 worker 的 IP 传导(50 号票,Start 时挂 option)。
 	canvases *canvas.SQLiteStore
 	// voices / channels 是音色闭环的伴 store(57 号票):台账面与 worker
@@ -205,6 +208,9 @@ func NewDesktop() (*Desktop, error) {
 		return nil, fmt.Errorf("assemble gateway: %w", err)
 	}
 
+	// 调用方 key 的进程内登记表(98 号票调用方付费):Agent 面落任务时登记、
+	// worker 认领时取用,两边同一个实例。
+	payers := canvastask.NewPayers()
 	canvasApp, err := app.Assemble("canvas", "8081", func(r *gin.Engine, d app.Deps) {
 		wiring.CanvasRoutes(r, d.Config, wiring.CanvasStores{
 			Auth:       auths,
@@ -222,6 +228,10 @@ func NewDesktop() (*Desktop, error) {
 			Settings:   settingsStore,
 
 			AssistantSessions: assistantSessions,
+			// Agent 面(98 号票):API key 与画布任务同库;桌面版端口只听
+			// 回环地址,外部 agent 从本机接 /agent/v1 与 /mcp。
+			APIKeys: keys,
+			Payers:  payers,
 		}, canvastask.NewClient(gatewayURL, cfg.CanvasServiceKey), storage)
 	}, app.WithConfig(ccfg), app.WithDB(db), app.WithPingers(pingers),
 		app.WithHTTPHandler(func(h http.Handler) http.Handler {
@@ -240,6 +250,7 @@ func NewDesktop() (*Desktop, error) {
 		auths:    auths,
 		tasks:    tasks,
 		storage:  storage,
+		payers:   payers,
 		canvases: canvases,
 		voices:   voices,
 		channels: channels,
@@ -286,6 +297,10 @@ func (dt *Desktop) Start() error {
 	}
 	if dt.voices != nil {
 		opts = append(opts, canvastask.WithVoiceLedger(dt.voices))
+	}
+	// 调用方付费(98 号票):与 Agent 面共用同一个登记表。
+	if dt.payers != nil {
+		opts = append(opts, canvastask.WithPayers(dt.payers))
 	}
 	worker := canvastask.NewWorker(dt.tasks, canvastask.NewClient(
 		fmt.Sprintf("http://127.0.0.1:%d", dt.cfg.GatewayPort), dt.cfg.CanvasServiceKey,
