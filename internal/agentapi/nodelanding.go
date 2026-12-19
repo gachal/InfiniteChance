@@ -265,3 +265,16 @@ func NodeExists(ctx context.Context, canvases canvas.Store, canvasID int64, node
 	}
 	return doc.hasNode(nodeID), nil
 }
+
+// canvasExists 是落画布前的存在性裁决(落任务行之前做:不为一张不存在的
+// 画布落行再撤)。
+func canvasExists(ctx context.Context, canvases canvas.Store, canvasID int64) error {
+	if _, err := canvases.Get(ctx, canvasID); err != nil {
+		if errors.Is(err, canvas.ErrNotFound) {
+			return notFoundCanvas()
+		}
+		log.Printf("agentapi: load canvas %d: %v", canvasID, err)
+		return apierr.InternalErr("服务内部错误,请稍后再试")
+	}
+	return nil
+}

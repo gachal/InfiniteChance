@@ -99,3 +99,30 @@ func serve(t *testing.T, fn func(*gin.Context)) recorded {
 	fn(c)
 	return recorded{Code: w.Code, Body: w.Body.String()}
 }
+
+// RespondHTTP(gin 之外的 handler,如 Agent 面的 MCP)与 Respond 对同一个
+// 错误必须写出同一个状态码与响应体 —— 两个传输面不能有两种错误形状。
+func TestRespondHTTPMatchesRespond(t *testing.T) {
+	errs := []error{
+		apierr.BadRequest("prompt 不能为空"),
+		fmt.Errorf("wrapped: %w", apierr.Unavailable("gateway_unconfigured", "未配置")),
+		errors.New("plain"),
+	}
+	for _, err := range errs {
+		got := serve(t, func(c *gin.Context) { apierr.Respond(c, err) })
+		w := httptest.NewRecorder()
+		if !apierr.RespondHTTP(w, err) {
+			t.Fatalf("RespondHTTP(%v) 报告未写响应", err)
+		}
+		if w.Code != got.Code || w.Body.String() != got.Body {
+			t.Errorf("RespondHTTP(%v) = %d %s,Respond = %d %s", err, w.Code, w.Body.String(), got.Code, got.Body)
+		}
+		if ct := w.Header().Get("Content-Type"); ct != "application/json; charset=utf-8" {
+			t.Errorf("Content-Type = %q", ct)
+		}
+	}
+	w := httptest.NewRecorder()
+	if apierr.RespondHTTP(w, nil) || w.Body.Len() != 0 {
+		t.Fatal("nil 错误不应写响应")
+	}
+}

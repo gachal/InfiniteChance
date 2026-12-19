@@ -161,6 +161,10 @@ type ReversePromptInput struct {
 	TextScope
 }
 
+func (in ReversePromptInput) core() promptgen.ReverseInput {
+	return promptgen.ReverseInput{VideoURL: in.VideoURL, Model: in.Model}
+}
+
 // AnalyzeMediaInput 分析图片或视频。
 type AnalyzeMediaInput struct {
 	MediaURL  string `json:"media_url" jsonschema:"要分析的媒体:http(s) 地址或素材的 asset.ref"`
@@ -169,10 +173,18 @@ type AnalyzeMediaInput struct {
 	TextScope
 }
 
+func (in AnalyzeMediaInput) core() promptgen.AnalyzeInput {
+	return promptgen.AnalyzeInput{MediaURL: in.MediaURL, MediaKind: in.MediaKind, Model: in.Model}
+}
+
 // TranslateInput 把外文歌词译成中文。
 type TranslateInput struct {
 	Text  string `json:"text" jsonschema:"外文歌词(至多 3500 字)"`
 	Model string `json:"model" jsonschema:"提示词模型名(取自 list_capabilities 的 prompt.models)"`
+}
+
+func (in TranslateInput) core() promptgen.TranslateInput {
+	return promptgen.TranslateInput{Text: in.Text, Model: in.Model}
 }
 
 // TaskIDInput 是 get_task / cancel_task / retry_task 的入参。
@@ -195,9 +207,9 @@ type ListIPAssetsInput struct {
 
 type ListAssetsInput struct {
 	Kind     string `json:"kind,omitempty" jsonschema:"image / video / audio"`
-	CanvasID *int64 `json:"canvas_id,omitempty" jsonschema:"只取这张画布的素材;0 = 只取不属于任何画布的"`
+	CanvasID *int64 `json:"canvas_id,omitempty" jsonschema:"只取这张画布的素材;不传 = 全部(含不落画布的自由任务产物,它们 canvas_id 为 0)"`
 	Limit    *int   `json:"limit,omitempty" jsonschema:"至多取几条(缺省 50,至多 200)"`
-	Offset   *int   `json:"offset,omitempty"`
+	Offset   *int   `json:"offset,omitempty" jsonschema:"跳过前几条,配合 limit 翻页"`
 }
 
 type ReadCanvasInput struct {

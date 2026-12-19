@@ -63,3 +63,18 @@ func Respond(c *gin.Context, err error) bool {
 	Internal(c, "服务内部错误,请稍后再试")
 	return true
 }
+
+// RespondHTTP 是 Respond 的 net/http 形态(挂在 gin 之外的 handler 用):
+// 裁决与 Respond 同一份,只是落到 http.ResponseWriter。
+func RespondHTTP(w http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		WriteHTTP(w, e.Status, e.Code, e.Message)
+		return true
+	}
+	WriteHTTP(w, http.StatusInternalServerError, "internal_error", "服务内部错误,请稍后再试")
+	return true
+}

@@ -4,6 +4,7 @@
 package apierr
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -22,6 +23,20 @@ type body struct {
 // Write answers with status and the standard error body.
 func Write(c *gin.Context, status int, code, message string) {
 	c.JSON(status, body{Error: errorObject{Code: code, Message: message}})
+}
+
+// WriteHTTP 是 Write 的 net/http 形态,响应体逐字节相同:给挂在 gin 之外
+// 的 handler(98 号票 Agent 面的 MCP Streamable HTTP)落同一个错误形状。
+func WriteHTTP(w http.ResponseWriter, status int, code, message string) {
+	raw, err := json.Marshal(body{Error: errorObject{Code: code, Message: message}})
+	if err != nil {
+		http.Error(w, `{"error":{"code":"internal_error","message":"服务内部错误,请稍后再试"}}`,
+			http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(raw)
 }
 
 // Unauthorized answers 401 with the Bearer WWW-Authenticate challenge.

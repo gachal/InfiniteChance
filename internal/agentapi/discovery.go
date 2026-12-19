@@ -79,9 +79,11 @@ type Capabilities struct {
 var agentNotes = []string{
 	"生成类调用都返回任务:status 为 queued / running 时用 get_task(task_id, wait_seconds) 等待;视频与音乐通常是分钟级",
 	"只有视频任务可以取消(cancel_task);失败的任务可以 retry_task 原地重试",
-	"参考输入(image_refs / image_ref / video_refs / audio_ref / sample_ref)收 http(s) 地址或素材的 asset.ref",
+	"参考输入(image_refs / image_ref / refs[].url / audio_ref / sample_ref)收 http(s) 地址或素材的 asset.ref",
 	"传 canvas_id 可把产物落成画布节点(不给 node_id 则由服务端新建节点);不传只进素材库",
 	"所有生成费用记在调用方 key 的额度上;预扣、结算、退款与网关 /v1 同一套流水",
+	"生图是同步调用(通常十几秒),视频与音乐是分钟级异步任务;wait_seconds 只是便利,到点没完就带 task_id 回来,任务照常跑",
+	"画布服务重启会中断在途的异步任务(调用方凭据只存在进程内存里):任务转 failed 并带 remote_task_id,重新提交即可",
 	"inject_ip_style=true 时在 prompt 前加上所属 IP 的画面风格段",
 	"size / ratio / seconds 原样上送模型:取值以各模型厂商口径为准,不传走厂商缺省",
 }
